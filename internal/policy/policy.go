@@ -154,9 +154,13 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	const maxPolicyBytes = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(f, maxPolicyBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(data) > maxPolicyBytes {
+		return nil, fmt.Errorf("policy file exceeds %d bytes", maxPolicyBytes)
 	}
 	return Parse(data)
 }

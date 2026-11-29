@@ -212,11 +212,15 @@ func SettingsFromEnv(getenv func(string) string) (*Settings, error) {
 				_ = root.Close()
 				return nil, fmt.Errorf("read VONAGE_PRIVATE_KEY file: %w", oerr)
 			}
-			pemBytes, err = io.ReadAll(io.LimitReader(f, 64<<10))
+			const maxKeyBytes = 64 << 10
+			pemBytes, err = io.ReadAll(io.LimitReader(f, maxKeyBytes+1))
 			_ = f.Close()
 			_ = root.Close()
 			if err != nil {
 				return nil, fmt.Errorf("read VONAGE_PRIVATE_KEY file: %w", err)
+			}
+			if len(pemBytes) > maxKeyBytes {
+				return nil, fmt.Errorf("VONAGE_PRIVATE_KEY file exceeds %d bytes", maxKeyBytes)
 			}
 		}
 		if _, perr := parseRSAPrivateKey(pemBytes); perr != nil {

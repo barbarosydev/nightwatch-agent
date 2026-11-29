@@ -156,6 +156,46 @@ func isValidLoopbackHostHeader(rawHost string) bool {
 	return isLoopbackHostname(rawHost)
 }
 
+func normalizeAuthority(rawHost, scheme string) (string, string, bool) {
+	rawHost = strings.TrimSpace(rawHost)
+	if rawHost == "" {
+		return "", "", false
+	}
+	var host, port string
+	if h, p, err := net.SplitHostPort(rawHost); err == nil {
+		host, port = h, p
+	} else {
+		host = rawHost
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "]"), "[")
+	if !isLoopbackHostname(host) || port == "" {
+		return "", "", false
+	}
+	return host, port, true
+}
+
+func isSameOrigin(originHeader string, r *http.Request) bool {
+	u, err := url.Parse(originHeader)
+	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	expectedScheme := "http"
+	if r.TLS != nil {
+		expectedScheme = "https"
+	}
+	if !strings.EqualFold(u.Scheme, expectedScheme) {
+		return false
+	}
+	origHost, origPort, ok1 := normalizeAuthority(u.Host, expectedScheme)
+	reqHost, reqPort, ok2 := normalizeAuthority(r.Host, expectedScheme)
+	return ok1 && ok2 && origHost == reqHost && origPort == reqPort
+}
+
 func isMutatingMethod(method string) bool {
 	switch method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -183,8 +223,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		}
 		if isMutatingMethod(r.Method) {
 			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-				u, err := url.Parse(origin)
-				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopbackHostname(u.Hostname()) {
+				if !isSameOrigin(origin, r) {
 					writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin request blocked"})
 					return
 				}

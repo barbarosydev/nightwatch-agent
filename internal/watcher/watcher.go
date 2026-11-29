@@ -155,10 +155,6 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 	baseName := filepath.Base(absPath)
 
 	openFile := func(seekEnd bool) error {
-		if file != nil {
-			_ = file.Close()
-			file = nil
-		}
 		root, err := os.OpenRoot(dirPath)
 		if err != nil {
 			return err
@@ -168,15 +164,18 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 		if err != nil {
 			return err
 		}
+		var nextOffset int64
 		if seekEnd {
-			pos, err := f.Seek(0, io.SeekEnd)
-			if err == nil {
-				offset = pos
+			pos, serr := f.Seek(0, io.SeekEnd)
+			if serr == nil {
+				nextOffset = pos
 			}
-		} else {
-			offset = 0
+		}
+		if file != nil {
+			_ = file.Close()
 		}
 		file = f
+		offset = nextOffset
 		reader = bufio.NewReaderSize(f, 64*1024)
 		return nil
 	}

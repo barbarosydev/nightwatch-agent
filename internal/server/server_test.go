@@ -144,6 +144,15 @@ func TestServerSecurityMiddlewareAndRateLimit(t *testing.T) {
 		t.Fatalf("expected 403 for cross-origin Origin, got %d", recOrigin.Code)
 	}
 
+	// 2b. CSRF protection: reject cross-port loopback Origin (e.g. another local app on :3001)
+	recCrossPort := httptest.NewRecorder()
+	crossPortReq := newLoopbackReq(http.MethodPost, "/api/outbox/flush", bytes.NewBufferString(`{}`))
+	crossPortReq.Header.Set("Origin", "http://127.0.0.1:3001")
+	handler.ServeHTTP(recCrossPort, crossPortReq)
+	if recCrossPort.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-port loopback Origin, got %d", recCrossPort.Code)
+	}
+
 	// 3. CSRF protection: reject cross-site Sec-Fetch-Site POST
 	recSFS := httptest.NewRecorder()
 	badSFSReq := newLoopbackReq(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":true}`))
