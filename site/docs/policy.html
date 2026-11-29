@@ -18,23 +18,23 @@
   <div class="docs-wrap nav">
     <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
     <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
-    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Install</a></div>
   </div>
 </header>
 
 <div class="docs-wrap">
 <nav class="docs-nav" aria-label="Docs">
   <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
-  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html" aria-current="page">Policy file</a><a href="escalation.html">SMS and voice</a></div>
-  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
-  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+  <div class="docs-nav-group"><h4>Set up</h4><a href="models.html">Models</a><a href="policy.html" aria-current="page">Policy file</a><a href="escalation.html">SMS &amp; voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reports &amp; audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI reference</a><a href="../#why">Security &amp; privacy</a><a href="../blog/">Blog</a></div>
 </nav>
 
 <main class="doc" id="main">
   <div class="doc-head">
-    <span class="crumbs">Configure / Policy file</span>
+    <span class="crumbs">Set up / Policy file</span>
     <h1>Policy file</h1>
-    <p class="lede muted">The model proposes one action. The policy decides whether it runs. It lives at <code class="ic">~/.nightwatch/policy.yaml</code> and is read on every decision.</p>
+    <p class="lede muted">The model proposes one action. The policy decides whether it runs, waits for approval, or is blocked. It lives in <code class="ic">~/.nightwatch/policy.yaml</code> and is re-read on every decision, so edits apply immediately.</p>
   </div>
 
   <section id="lanes">
@@ -66,8 +66,16 @@
             <div class="seg wide" id="voice-seg" role="group" aria-label="Voice call delay"><button type="button" data-voice="off" aria-pressed="false">Off</button><button type="button" data-voice="2m" aria-pressed="false">2 min</button><button type="button" data-voice="5m" aria-pressed="true">5 min</button><button type="button" data-voice="15m" aria-pressed="false">15 min</button></div>
           </div>
           <div class="stack-sm">
-            <span class="small">Protected services</span>
-            <div class="chips"><span class="chip">sshd</span><span class="chip">systemd</span><span class="chip">kernel</span><span class="chip">firewalld</span><span class="chip">auditd</span></div>
+            <span class="small">Protected services <span class="tiny">always blocked, even if listed under auto</span></span>
+            <div class="chips" id="prot-services"><span class="chip">sshd</span><span class="chip">systemd</span><span class="chip">kernel</span><span class="chip">firewalld</span><span class="chip">auditd</span></div>
+            <div class="chip-add"><label class="sr-only" for="prot-services-input">Add a protected service</label><input class="chip-input" id="prot-services-input" type="text" placeholder="Add a service, e.g. postgresql" autocomplete="off" spellcheck="false" maxlength="64"><button class="btn btn-ghost btn-sm" type="button" id="prot-services-add">Add</button></div>
+            <span class="tiny chip-err" id="prot-services-err" role="status" hidden></span>
+          </div>
+          <div class="stack-sm">
+            <span class="small">Protected mounts <span class="tiny">never cleaned</span></span>
+            <div class="chips" id="prot-mounts"><span class="chip">/</span><span class="chip">/boot</span><span class="chip">/etc</span><span class="chip">/usr</span></div>
+            <div class="chip-add"><label class="sr-only" for="prot-mounts-input">Add a protected mount</label><input class="chip-input" id="prot-mounts-input" type="text" placeholder="Add a path, e.g. /var/lib/postgresql" autocomplete="off" spellcheck="false" maxlength="128"><button class="btn btn-ghost btn-sm" type="button" id="prot-mounts-add">Add</button></div>
+            <span class="tiny chip-err" id="prot-mounts-err" role="status" hidden></span>
           </div>
         </div>
       </div>
@@ -151,7 +159,7 @@ escalation:
 88 incidents replayed · 2 would change lane · 0 protected targets touched</pre></div>
   </section>
 
-  <div class="pager"><a href="models.html"><small>Previous</small><span>Models &amp; setup</span></a><a class="next" href="escalation.html"><small>Next</small><span>SMS and voice</span></a></div>
+  <div class="pager"><a href="models.html"><small>Previous</small><span>Models</span></a><a class="next" href="escalation.html"><small>Next</small><span>SMS &amp; voice</span></a></div>
 </main>
 
 <aside class="toc" aria-label="On this page">

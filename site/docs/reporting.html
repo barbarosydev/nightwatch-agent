@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Reporting and audit · Nightwatch docs</title>
-<meta name="description" content="Query every Nightwatch decision with SQL on the box, verify the audit chain and export reports.">
+<title>Reports &amp; audit · Nightwatch docs</title>
+<meta name="description" content="See every Nightwatch decision in the dashboard, ask questions with SQL, check the record is untouched and export it.">
 <meta name="theme-color" content="#0A0F1E">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -18,23 +18,23 @@
   <div class="docs-wrap nav">
     <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
     <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
-    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Install</a></div>
   </div>
 </header>
 
 <div class="docs-wrap">
 <nav class="docs-nav" aria-label="Docs">
   <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
-  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
-  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html" aria-current="page">Reporting and audit</a></div>
-  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+  <div class="docs-nav-group"><h4>Set up</h4><a href="models.html">Models</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS &amp; voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html" aria-current="page">Reports &amp; audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI reference</a><a href="../#why">Security &amp; privacy</a><a href="../blog/">Blog</a></div>
 </nav>
 
 <main class="doc" id="main">
   <div class="doc-head">
-    <span class="crumbs">Operate / Reporting and audit</span>
-    <h1>Reporting and audit</h1>
-    <p class="lede muted">Every decision is stored in an embedded ClickHouse database on the box. Read it in the local console, query it with SQL, or export it for an audit.</p>
+    <span class="crumbs">Operate / Reports &amp; audit</span>
+    <h1>Reports &amp; audit</h1>
+    <p class="lede muted">Every decision is stored in an embedded ClickHouse database on the device. Read it in the local console, query it with SQL, or export it for an audit.</p>
   </div>
 
   <section id="console">
@@ -80,7 +80,7 @@
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-x">Copy</button></div><pre class="code" id="c-x">nightwatch report export --since 30d --out ./nightwatch-november.csv</pre></div>
   </section>
 
-  <div class="pager"><a href="escalation.html"><small>Previous</small><span>SMS and voice</span></a><a class="next" href="cli.html"><small>Next</small><span>CLI</span></a></div>
+  <div class="pager"><a href="escalation.html"><small>Previous</small><span>SMS &amp; voice</span></a><a class="next" href="cli.html"><small>Next</small><span>CLI reference</span></a></div>
 </main>
 
 <aside class="toc" aria-label="On this page">

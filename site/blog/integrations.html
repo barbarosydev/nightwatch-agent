@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Partner Integrations Deep Dive · Nightwatch Blog</title>
-<meta name="description" content="How Nightwatch integrates distil labs, Google DeepMind Gemma 4, ClickHouse chDB, Vonage 2FA/SMS/Voice, and Aikido Security plus a lean MCP agent harness.">
+<title>The stack behind Nightwatch · Nightwatch Blog</title>
+<meta name="description" content="What distil labs, Gemma 4 and Qwen, ClickHouse, Vonage and Aikido each do inside Nightwatch, and why we picked them.">
 <meta name="theme-color" content="#0A0F1E">
+<meta property="og:title" content="The stack behind Nightwatch">
+<meta property="og:description" content="What distil labs, Gemma 4 and Qwen, ClickHouse, Vonage and Aikido each do inside Nightwatch, and why we picked them.">
+<meta property="og:type" content="article">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script src="../assets/js/site.js" defer></script>
@@ -21,101 +24,121 @@
       <span class="brand-name">Nightwatch</span>
       <span class="brand-tag">Blog</span>
     </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
     <div class="nav-links">
       <a href="../#how">How it works</a>
+      <a href="../#demo">Demo</a>
       <a href="../docs/">Docs</a>
       <a href="./" aria-current="page">Blog</a>
     </div>
     <div class="nav-cta">
       <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Install</a>
     </div>
   </nav>
 </header>
 
 <main class="article-wrap" id="main">
   <div class="article-head">
-    <span class="crumbs"><a href="./">Blog</a> / Hackathon Partner Integrations</span>
-    <h1>Partner stack deep dive: distil labs, ClickHouse, Vonage &amp; Aikido</h1>
-    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>6 min read</span><span>·</span><span>Production Architecture &amp; MCP Harness</span></div>
-    <p class="lede">Nightwatch started as a hackathon project with one rule: only integrate a partner tool where it solves a genuine edge-operations problem. Here is exactly what each partner powers in the shipped agent.</p>
+    <span class="crumbs"><a href="./">Blog</a> / Stack</span>
+    <h1>The stack behind Nightwatch</h1>
+    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>6 min read</span></div>
+    <p class="lede">Nightwatch started as a hackathon project with one rule: only use a partner tool where it solves a real problem of running machines at remote sites. Here is what each one does in the shipped agent.</p>
   </div>
 
   <div class="partner-grid">
-    <div class="partner-card">
-      <span class="pill pill-auto">DISTILLATION</span>
-      <h3>distil labs + Gemma 4</h3>
-      <p>Turns untuned sub-4B models into 90–97.5% offline specialists via teacher evaluation, targeted synthetic expansion, and LoRA distillation.</p>
-    </div>
-    <div class="partner-card">
-      <span class="pill pill-auto">EMBEDDED OLAP</span>
-      <h3>ClickHouse (chDB)</h3>
-      <p>In-process ClickHouse inside the Go binary for hash-chained audit logs, 90-day hourly Materialized Views, read-only SQL, and CSV exports.</p>
-    </div>
-    <div class="partner-card">
-      <span class="pill pill-ask">HUMAN IN THE LOOP</span>
-      <h3>Vonage 2FA, SMS &amp; Voice</h3>
-      <p>The only outbound channel: Verify v2 step-up approval, zero-PII GSM-7 store-and-forward paging, and Voice API TTS escalation.</p>
-    </div>
-    <div class="partner-card">
-      <span class="pill pill-never">DEVSECOPS</span>
-      <h3>Aikido Security + MCPs</h3>
-      <p>Shift-left SAST/secrets scanning via MCP, strict CSP hardening receipts, and a lean 3-MCP coding harness with zero ceremony.</p>
-    </div>
+    <a class="partner-card crew-card" href="#distil"><span class="crew-role">Model training</span><h3>distil labs</h3><p>Turned small, untrained models into specialists that score 90 to 97.5%.</p></a>
+    <a class="partner-card crew-card" href="#models"><span class="crew-role">Base models</span><h3>Gemma 4 &amp; Qwen</h3><p>Open models from Google DeepMind and Alibaba, slimmed down to fit on the machine.</p></a>
+    <a class="partner-card crew-card" href="#clickhouse"><span class="crew-role">Audit store</span><h3>ClickHouse</h3><p>A full analytics database running inside the app. No server needed.</p></a>
+    <a class="partner-card crew-card" href="#vonage"><span class="crew-role">SMS &amp; voice</span><h3>Vonage</h3><p>Approval codes, short alerts and phone calls. The only thing that ever leaves the site.</p></a>
+    <a class="partner-card crew-card" href="#aikido"><span class="crew-role">Security scanning</span><h3>Aikido</h3><p>Security scans on every change, and findings that shaped the design.</p></a>
   </div>
 
-  <section class="article-section">
-    <h2>1. distil labs &amp; Google DeepMind Gemma 4 (Local Specialists)</h2>
-    <p>Running a frontier model in the cloud violates both offline resilience and raw-log privacy. Running an untuned small model on the box fails accuracy (<code class="ic">gemma4:e2b</code> fast mode hits just <code class="ic">2.5%</code> on our held-out test set).</p>
-    <p>Using <code class="ic">distil</code> CLI across three disciplined rounds ($7.28 total net cash), we ran teacher ceiling checks (<code class="ic">zai.glm-5.3-low-thinking</code>, <code class="ic">Claude Opus 5.5</code>, <code class="ic">Qwen3.8-2.4T</code>), expanded 36 seeds into 1,513 deterministically validated single-turn training rows (covering concurrent uploads, German/JSON/CEF logs, and prompt injections), and trained four student specialists:</p>
+  <section class="article-section" id="distil">
+    <h2>distil labs: model training</h2>
+    <p><strong>The problem.</strong> A big cloud AI would break both of our promises: it needs internet, and it would see your logs. A small AI on the machine keeps both promises but gets the answer wrong (2.5% right, untrained).</p>
+    <p><strong>What distil labs did.</strong> It let us measure how well the big "teacher" AIs did on our task (Claude Opus 5.5, Qwen3.8-2.4T and GLM 5.3), grow 36 hand-written examples into 1,513 checked practice incidents, and train four small "student" models to answer like the teachers. Three rounds, $7.28 in total.</p>
+    <p><strong>The result.</strong> Four models from 610 MB to 3.46 GB, scoring 90% to 97.5% on a secret exam, and the 1.35 GB one matching Claude Opus 5.5 on our check set. <a href="benchmarks.html">Read the full training story →</a></p>
+  </section>
+
+  <section class="article-section" id="models">
+    <h2>Gemma 4 and Qwen: base models</h2>
+    <p>The students are built on open models: <strong>Gemma 4 E2B</strong> from Google DeepMind for the default, and <strong>Qwen3 / Qwen3.5</strong> from Alibaba for the smaller sizes. Gemma 4 can also see and hear, which we don't need, so we removed those parts. That alone shrank it from 8.12 GB to 3.46 GB without losing a single point of accuracy.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Size</th><th>Built on</th><th class="num">On disk</th><th class="num">Exam score</th><th class="num">Typical answer time</th></tr></thead>
+        <tbody>
+          <tr><td>Default</td><td>Gemma 4 E2B</td><td class="num">3.46 GB</td><td class="num">97.5%</td><td class="num">0.20 s</td></tr>
+          <tr><td>Balanced</td><td>Qwen3.5 2B</td><td class="num">1.35 GB</td><td class="num">95.0%</td><td class="num">0.33 s</td></tr>
+          <tr><td>Small</td><td>Qwen3.5 0.8B</td><td class="num">774 MB</td><td class="num">92.5%</td><td class="num">0.21 s</td></tr>
+          <tr><td>Tiny</td><td>Qwen3 0.6B</td><td class="num">610 MB</td><td class="num">90.0%</td><td class="num">0.10 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="article-section" id="clickhouse">
+    <h2>ClickHouse: the audit store</h2>
+    <p><strong>The problem.</strong> Operators want a morning summary, a way to test new rules against last night, a record nobody can tamper with, and the freedom to ask their own questions in SQL. But nobody wants to run and babysit a database server on a small remote machine.</p>
+    <p><strong>What ClickHouse does.</strong> Through chDB, the full ClickHouse engine runs <em>inside</em> Nightwatch. No server, no setup. That gives us real analytics features on a laptop-sized box:</p>
     <ul>
-      <li><strong><code class="ic">nightwatch-gemma4-e2b</code> (3.46 GB Q5_K_M):</strong> Merged PEFT LoRA adapter + <code class="ic">llama.cpp</code> text-only quantization (stripping unused vision/audio towers), achieving <strong>97.5%</strong> held-out accuracy at <strong>203 ms</strong> median latency.</li>
-      <li><strong>Pareto fleet options:</strong> <code class="ic">Qwen3.5-2B</code> (1.35 GB, 95.0%, tying Claude Opus 5.5 on hardened val), <code class="ic">Qwen3.5-0.8B</code> (774 MB, 92.5%), and <code class="ic">Qwen3-0.6B</code> (610 MB, 90.0%, 104 ms).</li>
+      <li><strong>Organised by month</strong>, so queries stay fast as the record grows.</li>
+      <li><strong>Hourly summaries kept for 90 days</strong>, calculated automatically as decisions come in and tidied away when they expire.</li>
+      <li><strong>A tamper-evident chain:</strong> each record carries a fingerprint of the one before it. <code class="ic">nightwatch audit verify</code> checks the whole chain in one go.</li>
+      <li><strong>Privacy counts, not private data:</strong> it stores how many emails or IDs were scrubbed, never the details themselves.</li>
     </ul>
   </section>
 
-  <section class="article-section">
-    <h2>2. ClickHouse via <code class="ic">chDB</code> (Serverless Offline Audit &amp; Analytics)</h2>
-    <p>Operators need morning summaries, policy replay (<code class="ic">nightwatch policy test --since 24h</code>), tamper-evident audit chains, and ad-hoc SQL — without running a separate database server on an edge box.</p>
-    <ul>
-      <li><strong>Embedded via <code class="ic">chdb-go/v2</code>:</strong> Loads <code class="ic">libchdb.so</code> in-process from <code class="ic">~/.nightwatch/lib/</code> with <code class="ic">CGO_ENABLED=0</code>.</li>
-      <li><strong>Production ClickHouse features on local disk:</strong> <code class="ic">triage</code> uses <code class="ic">MergeTree()</code> partitioned by <code class="ic">toYYYYMM(ts)</code>, <code class="ic">LowCardinality(String)</code> enums, and <code class="ic">Map(LowCardinality(String), UInt32)</code> for per-category PII redaction counts.</li>
-      <li><strong>90-day hourly rollups:</strong> <code class="ic">mv_triage_rollups_hourly</code> feeds an <code class="ic">AggregatingMergeTree()</code> table (<code class="ic">countState</code>, <code class="ic">sumState</code>, <code class="ic">quantilesState(0.5, 0.95)</code>, <code class="ic">sumMapState</code>) with automatic <code class="ic">TTL hour_bucket + INTERVAL 90 DAY</code>.</li>
-      <li><strong>Tamper-evident hash chain:</strong> Every <code class="ic">triage</code> row links <code class="ic">prev_hash → hash</code> (SHA-256 over canonical decision &amp; redaction fields), verified by <code class="ic">nightwatch audit verify</code>.</li>
-    </ul>
+  <section class="article-section" id="vonage">
+    <h2>Vonage: SMS and voice</h2>
+    <p>Vonage is off until you switch it on, and it only ever sends. Nightwatch opens no inbound connections, so nothing on the internet can reach in. It handles three jobs:</p>
+    <h3>1. One-time code approval</h3>
+    <p>A risky action, like locking away a suspicious file, is put on hold. The on-call engineer gets a six-digit code by text (or taps "call me instead"), enters it in the dashboard, and only then does the action go ahead. Deny it or approve it another way, and the pending code is cancelled so no late phone call fires.</p>
+    <h3>2. SMS alerts with no log text</h3>
+    <p>Alerts follow fixed templates under 160 characters, with no log content and no personal details. They queue on the machine when the internet is down, never send twice even after a crash, max out at 6 an hour, and hold low-priority news during quiet hours.</p>
+    <h3>3. Voice call if unacknowledged</h3>
+    <p>If a critical alert isn't acknowledged within five minutes (you choose the time), Nightwatch calls the on-call phone and reads the message aloud. Acknowledge it in the dashboard or with one command, and the call is cancelled.</p>
   </section>
 
-  <section class="article-section">
-    <h2>3. Vonage: Lock It Down with 2FA, Zero-PII SMS &amp; Voice Escalation</h2>
-    <p>Vonage is strictly opt-in and outbound-only (zero inbound webhooks or open ports). It implements three real operational flows in <code class="ic">internal/vonage</code>:</p>
+  <section class="article-section" id="aikido">
+    <h2>Aikido: security scanning</h2>
+    <p>Security wasn't bolted on at the end. Aikido scanned every change for code weaknesses, leaked secrets and risky dependencies, and its findings changed the design:</p>
     <ul>
-      <li><strong>4-step Verify v2 2FA (<code class="ic">ASK</code> lane):</strong> <code class="ic">quarantine_upload</code> pauses → operator requests a 6-digit SMS code (<code class="ic">POST /v2/verify</code>) or clicks <em>Call me instead</em> (<code class="ic">/next_workflow</code>) → enters code in the local console → approved runs simulation; denied or locally approved calls <code class="ic">DELETE /v2/verify/{id}</code> automatically so delayed voice fallbacks never fire.</li>
-      <li><strong>Zero-PII single-septet GSM-7 SMS outbox:</strong> Fixed closed templates (&le;160 chars, 0 bytes of raw logs) guarded by our RE2 redactor. Persisted in ClickHouse <code class="ic">outbox</code> with durable <code class="ic">sending</code> reservations (crash or ambiguous 5xx marks <code class="ic">unconfirmed</code> and never duplicates SMS), exponential retry backoff for offline uplinks, max 6 pages/hour, and quiet-hours deferral (<code class="ic">22:00-07:00</code>).</li>
-      <li><strong>Outbound Voice API TTS on unacknowledged <code class="ic">BLOCK</code>/<code class="ic">CRITICAL</code>:</strong> Starts a configurable timer (<code class="ic">escalation.voice</code>, default 5m). Operators can cancel it via the console or <code class="ic">nightwatch page ack &lt;ref&gt;</code>. If unacknowledged, Nightwatch signs an RS256 JWT (stdlib <code class="ic">crypto/rsa</code>) and calls <code class="ic">POST /v1/calls</code> with an NCCO <code class="ic">talk</code> action — gracefully falling back to Verify v2 voice-only when only API key/secret are configured.</li>
+      <li><strong>Nothing can be injected into the dashboard.</strong> Pages are built safely, with no inline scripts or styles and a strict content security policy.</li>
+      <li><strong>Texts survive crashes correctly.</strong> A deep review led to "reserve before sending" logic, so a crash or an unclear error never causes a duplicate text, and pending codes are cancelled properly.</li>
     </ul>
+    <h3>Our AI coding setup</h3>
+    <p>We build Nightwatch with AI coding assistants, connected to three tools through MCP (a standard way for AI assistants to use tools): Aikido for security scans, Vonage's documentation for exact API details, and a read-only view of the ClickHouse records. Three small safety hooks block commits to the main branch, catch secrets and keep the code formatted.</p>
   </section>
 
-  <section class="article-section">
-    <h2>4. Aikido Security &amp; Lean MCP Agent Harness</h2>
-    <p>Security wasn't bolted on at the end — Aikido findings directly shaped our architecture across development cycles:</p>
-    <ul>
-      <li><strong>XSS elimination &amp; strict CSP:</strong> Every HTML page and the embedded Go console use text-node DOM construction only (zero <code class="ic">innerHTML</code>), zero inline scripts or styles, native <code class="ic">&lt;progress&gt;</code> meters, and strict <code class="ic">Content-Security-Policy</code> headers.</li>
-      <li><strong>Outbox &amp; Verify durability hardening:</strong> Deep Review findings led to durable pre-send <code class="ic">sending</code> reservations, <code class="ic">unconfirmed</code> non-resend semantics, ClickHouse restart rehydration, and remote Verify cancellation on reject/fallback.</li>
-      <li><strong>Lean 3-MCP agent harness (<code class="ic">.mcp.json</code>):</strong> Coding agents inside <code class="ic">nightwatch-agent</code> have native access to three official MCP servers without overengineering:
-        <ol>
-          <li><code class="ic">aikido</code> (<code class="ic">@aikidosec/mcp</code>) — SAST, secrets, and dependency scans on changed files.</li>
-          <li><code class="ic">vonage-docs</code> (<code class="ic">documentation-mcp.vonage.dev/mcp</code>) — live Verify v2, SMS, and Voice API docs (read-only, zero spend).</li>
-          <li><code class="ic">clickhouse-chdb</code> (<code class="ic">mcp-clickhouse</code> with <code class="ic">CHDB_ENABLED=true</code>) — read-only inspection of <code class="ic">~/.nightwatch/audit</code>.</li>
-        </ol>
-      </li>
-      <li>Paired with three tiny repo hooks (<code class="ic">branch-guard.sh</code>, <code class="ic">secret-guard.sh</code> via <code class="ic">gitleaks stdin</code>, <code class="ic">gofmt-hook.sh</code>) and <code class="ic">task ci</code>.</li>
+  <details class="tech">
+    <summary>For engineers: the details</summary>
+    <ul class="tech-list">
+      <li><strong>distil labs:</strong> <code class="ic">distil</code> CLI, teacher evaluation, synthetic expansion, PEFT LoRA distillation; adapters merged and exported to text-only GGUF with llama.cpp.</li>
+      <li><strong>ClickHouse (chDB):</strong> <code class="ic">triage</code> is <code class="ic">MergeTree()</code> partitioned by <code class="ic">toYYYYMM(ts)</code> with <code class="ic">LowCardinality(String)</code> enums and <code class="ic">Map(LowCardinality(String), UInt32)</code> PII counts. <code class="ic">mv_triage_rollups_hourly</code> feeds an <code class="ic">AggregatingMergeTree()</code> (<code class="ic">countState</code>, <code class="ic">sumState</code>, <code class="ic">quantilesState(0.5, 0.95)</code>, <code class="ic">sumMapState</code>) with <code class="ic">TTL hour_bucket + INTERVAL 90 DAY</code>. Rows link <code class="ic">prev_hash → hash</code> (SHA-256).</li>
+      <li><strong>Vonage:</strong> Verify v2 (<code class="ic">POST /v2/verify</code>, <code class="ic">/next_workflow</code>, <code class="ic">DELETE /v2/verify/{id}</code>); GSM-7 single-segment templates; durable outbox in ClickHouse with sending reservations, exponential backoff, 6/hour cap and quiet hours; Voice API <code class="ic">POST /v1/calls</code> with an NCCO talk action and an RS256 JWT signed with stdlib <code class="ic">crypto/rsa</code>, falling back to Verify voice when only key and secret are set.</li>
+      <li><strong>Aikido and MCP:</strong> <code class="ic">@aikidosec/mcp</code>, <code class="ic">documentation-mcp.vonage.dev/mcp</code>, and <code class="ic">mcp-clickhouse</code> with <code class="ic">CHDB_ENABLED=true</code>; hooks <code class="ic">branch-guard.sh</code>, <code class="ic">secret-guard.sh</code> (gitleaks) and <code class="ic">gofmt-hook.sh</code>.</li>
     </ul>
-  </section>
+  </details>
 
-  <div class="pager">
-    <a href="architecture.html"><small>Previous post</small><span>Inside Nightwatch architecture</span></a>
-    <a class="next" href="../docs/quickstart.html"><small>Try it yourself</small><span>5-minute Quickstart</span></a>
-  </div>
+  <div class="pager"><a href="architecture.html"><small>Previous</small><span>Inside Nightwatch: one Go binary, three guardrails</span></a><a class="next" href="../docs/quickstart.html"><small>Try it yourself</small><span>5-minute quickstart</span></a></div>
 </main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="26" height="26"><span class="brand-name">Nightwatch</span></a>
+      <span class="small muted">Open-source AI on-call agent for edge machines. Runs fully offline.</span>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col"><h4>Product</h4><a href="../#how">How it works</a><a href="../#demo">Demo</a><a href="../#why">Why Nightwatch</a><a href="../#download">Download</a></div>
+      <div class="footer-col"><h4>Docs</h4><a href="../docs/quickstart.html">Quickstart</a><a href="../docs/models.html">AI models</a><a href="../docs/policy.html">Your rules</a><a href="../docs/cli.html">Commands</a></div>
+      <div class="footer-col"><h4>Project</h4><a href="./">Blog</a><a href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a href="https://github.com/barbarosydev/nightwatch-agent/discussions">Contact</a></div>
+    </div>
+  </div>
+  <div class="wrap footer-legal">© 2026 Nightwatch · MIT licence · Models trained with distil labs.</div>
+</footer>
 </body>
 </html>

@@ -319,7 +319,7 @@ func (e *Engine) ProcessWindow(ctx context.Context, station string, lines []stri
 	}
 
 	checks := append([]string{}, val.Checks...)
-	checks = append(checks, fmt.Sprintf("Policy lane: %s (%s)", dec.Lane, dec.Reason))
+	checks = append(checks, fmt.Sprintf("Policy %s: %s", dec.Lane, dec.Reason))
 
 	live := LiveDecision{
 		Record:    rec,

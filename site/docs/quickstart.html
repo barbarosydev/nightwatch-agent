@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Quickstart · Nightwatch docs</title>
-<meta name="description" content="Install Nightwatch, watch it handle simulated station faults, then point it at a real log.">
+<meta name="description" content="Install Nightwatch, watch it handle simulated breakdowns, then connect it to a real log. About five minutes.">
 <meta name="theme-color" content="#0A0F1E">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -18,23 +18,23 @@
   <div class="docs-wrap nav">
     <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
     <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
-    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Install</a></div>
   </div>
 </header>
 
 <div class="docs-wrap">
 <nav class="docs-nav" aria-label="Docs">
   <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html" aria-current="page">Quickstart</a></div>
-  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
-  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
-  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+  <div class="docs-nav-group"><h4>Set up</h4><a href="models.html">Models</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS &amp; voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reports &amp; audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI reference</a><a href="../#why">Security &amp; privacy</a><a href="../blog/">Blog</a></div>
 </nav>
 
 <main class="doc" id="main">
   <div class="doc-head">
     <span class="crumbs">Getting started / Quickstart</span>
     <h1>Quickstart</h1>
-    <p class="lede muted">Install the agent, watch it handle simulated station faults, then point it at a real log. About five minutes.</p>
+    <p class="lede muted">Install the agent, watch it handle simulated faults, then point it at a real log. About five minutes, no account needed.</p>
   </div>
 
   <div class="card card-pad stack-sm">
@@ -43,14 +43,14 @@
   </div>
 
   <section id="install">
-    <h2><span class="n">1</span>Install the agent</h2>
+    <h2><span class="n">1</span>Install Nightwatch</h2>
     <p>The installer installs <code class="ic">nightwatch</code> and the embedded ClickHouse library into <code class="ic">~/.nightwatch</code>, symlinks <code class="ic">nightwatch</code> onto your <code class="ic">PATH</code> (<code class="ic">/opt/homebrew/bin</code>, <code class="ic">/usr/local/bin</code>, or <code class="ic">~/.local/bin</code>), and registers the specialist model that fits your RAM.</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-install">Copy</button></div><pre class="code" id="c-install">curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh</pre></div>
-    <p>Want a smaller model tier (<code class="ic">balanced</code>, <code class="ic">small</code>, or <code class="ic">tiny</code>) or an offline local install? See <a href="models.html">Models &amp; setup</a>.</p>
+    <p>Want a smaller model tier (<code class="ic">balanced</code>, <code class="ic">small</code>, or <code class="ic">tiny</code>) or an offline local install? See <a href="models.html">Models</a>.</p>
   </section>
 
   <section id="doctor">
-    <h2><span class="n">2</span>Check the box is ready</h2>
+    <h2><span class="n">2</span>Check everything is ready</h2>
     <p>Doctor confirms the binary is on your <code class="ic">PATH</code>, and checks Ollama, the specialist model, the embedded database, and your policy file before anything runs.</p>
     <div class="card code-card"><pre class="code"><span class="p">$</span> nightwatch doctor
 <span class="g">ok</span>   ollama      127.0.0.1:11434
@@ -61,7 +61,7 @@
   </section>
 
   <section id="simulate">
-    <h2><span class="n">3</span>Watch the simulator</h2>
+    <h2><span class="n">3</span>Run the simulator</h2>
     <p>The simulator streams calm station heartbeats and injects one fault every 60 seconds by default — mostly routine <span class="pill pill-auto">AUTO</span> recoveries (~85%) with rare <span class="pill pill-ask">ASK</span> or <span class="pill pill-never">NEVER</span> escalations (~15%) so it never floods your phone.</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-sim">Copy</button></div><pre class="code" id="c-sim">nightwatch run --simulator</pre></div>
     <div class="card code-card"><pre class="code"><span class="p">02:14:03</span> burst  bay-sim   7 lines, root at line 3
@@ -78,7 +78,7 @@
   </section>
 
   <section id="real">
-    <h2><span class="n">5</span>Point it at a real log</h2>
+    <h2><span class="n">5</span>Connect a real log</h2>
     <p>Give it a file to follow (or <code class="ic">--source -</code> to pipe from <code class="ic">journalctl -f</code>) and a station name. Start with <code class="ic">--dry-run</code> to inspect decisions without acting on them.</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-real">Copy</button></div><pre class="code" id="c-real">nightwatch run --source /var/log/offload.log --station bay-04 --dry-run</pre></div>
   </section>
@@ -105,17 +105,17 @@
     <div class="next-grid">
       <a class="next-card" href="models.html"><strong>Pick a model tier</strong><span>Compare 610 MB to 3.46 GB specialists and offline bundles.</span></a>
       <a class="next-card" href="policy.html"><strong>Write your policy</strong><span>Decide what runs on its own and what needs a human.</span></a>
-      <a class="next-card" href="escalation.html"><strong>Set up SMS and voice</strong><span>Approve risky actions with a code from your phone.</span></a>
+      <a class="next-card" href="escalation.html"><strong>Set up SMS &amp; voice</strong><span>Approve risky actions with a code from your phone.</span></a>
       <a class="next-card" href="reporting.html"><strong>Query your reports</strong><span>SQL over every decision, right on the box.</span></a>
     </div>
   </section>
 
-  <div class="pager"><a href="./"><small>Previous</small><span>Introduction</span></a><a class="next" href="models.html"><small>Next</small><span>Models &amp; setup</span></a></div>
+  <div class="pager"><a href="./"><small>Previous</small><span>Introduction</span></a><a class="next" href="models.html"><small>Next</small><span>Models</span></a></div>
 </main>
 
 <aside class="toc" aria-label="On this page">
   <h4>On this page</h4>
-  <a href="#install">Install the agent</a><a href="#doctor">Check the box is ready</a><a href="#simulate">Watch the simulator</a><a href="#console">Open the local console</a><a href="#real">Point it at a real log</a><a href="#troubleshooting">Troubleshooting</a><a href="#next">Next steps</a>
+  <a href="#install">Install Nightwatch</a><a href="#doctor">Check everything is ready</a><a href="#simulate">Run the simulator</a><a href="#console">Open the local console</a><a href="#real">Connect a real log</a><a href="#troubleshooting">Troubleshooting</a><a href="#next">Next steps</a>
 </aside>
 </div>
 </body>

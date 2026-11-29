@@ -162,6 +162,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .pill-auto { background: var(--auto); color: var(--auto-ink); }
 .pill-ask { background: var(--lamp); color: var(--ask-ink); }
 .pill-never { background: var(--never); color: var(--never-ink); }
+.pill-muted { background: var(--panel-2, #18233f); color: var(--muted, #a3aec6); }
 
 /* Simulator bar */
 .sim-bar {

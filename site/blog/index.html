@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Engineering Blog · Nightwatch</title>
-<meta name="description" content="Architecture deep dives, model distillation benchmarks vs. base models, and partner integration receipts for Nightwatch.">
+<title>Blog · Nightwatch</title>
+<meta name="description" content="How Nightwatch is built, how its small AI models were trained and tested, and the tools behind it.">
 <meta name="theme-color" content="#0A0F1E">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -26,13 +26,13 @@
     </button>
     <div class="nav-links">
       <a href="../#how">How it works</a>
-      <a href="../#demo">Live demo</a>
+      <a href="../#demo">Demo</a>
       <a href="../docs/">Docs</a>
       <a href="./" aria-current="page">Blog</a>
     </div>
     <div class="nav-cta">
       <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Install</a>
     </div>
   </nav>
 </header>
@@ -40,9 +40,9 @@
 <main id="main">
   <section class="blog-hero">
     <div class="wrap stack">
-      <p class="eyebrow">Engineering Blog</p>
-      <h1 class="h2">How Nightwatch works under the hood.</h1>
-      <p class="lede">Architectural decisions, honest held-out benchmarks comparing distilled specialists against untuned base and 12B models, and concrete details on every partner integration.</p>
+      <p class="eyebrow">Blog</p>
+      <h1 class="h2">How Nightwatch is built and tested.</h1>
+      <p class="lede">Model training and benchmarks, the guardrail design, and the stack behind the agent. Each post ends with the full technical details.</p>
     </div>
   </section>
 
@@ -51,37 +51,34 @@
       <div class="blog-grid">
         <a class="blog-card" href="benchmarks.html">
           <span class="blog-meta"><span>2026-11-29</span><span>·</span><span>Benchmarks</span><span>·</span><span>6 min read</span></span>
-          <h2>Beating 12B models from 610 MB: base vs. distilled specialists</h2>
-          <p>How three rounds of distil labs curation ($7.28 total spend) took untuned Gemma 4 E2B from 2.5% to 97.5% on a locked 40-case held-out benchmark — and what happened when we tested Q4_K_M vs. Q5_K_M.</p>
+          <h2>How a 610 MB model beat an AI 20× its size</h2>
+          <p>From 2.5% to 97.5% right on a secret exam, for $7.28 in training. How we taught a small AI, how we tested it fairly, and three things that went wrong.</p>
           <div class="blog-tags">
+            <span class="blog-tag">AI training</span>
             <span class="blog-tag">distil labs</span>
-            <span class="blog-tag">Gemma 4 E2B</span>
-            <span class="blog-tag">Qwen 3 / 3.5</span>
-            <span class="blog-tag">Scorecard</span>
+            <span class="blog-tag">Gemma 4 &amp; Qwen</span>
           </div>
         </a>
 
         <a class="blog-card" href="architecture.html">
           <span class="blog-meta"><span>2026-11-29</span><span>·</span><span>Architecture</span><span>·</span><span>5 min read</span></span>
-          <h2>Inside Nightwatch: single-binary Go, zero-trust guardrails &amp; offline chDB</h2>
-          <p>Why we refactored into a single CGO-free Go binary with embedded ClickHouse (`chdb-go/v2`), fail-closed lexical grounding, linear-time RE2 redaction, and a lock-safe loopback CLI proxy.</p>
+          <h2>Inside Nightwatch: one Go binary, three guardrails, no retries</h2>
+          <p>Why the model is called once per incident, the three checks every suggestion must pass, and how it all ships as a single offline binary.</p>
           <div class="blog-tags">
+            <span class="blog-tag">Safety design</span>
+            <span class="blog-tag">Privacy</span>
             <span class="blog-tag">Go</span>
-            <span class="blog-tag">ClickHouse chDB</span>
-            <span class="blog-tag">Guardrails</span>
-            <span class="blog-tag">Strict CSP</span>
           </div>
         </a>
 
         <a class="blog-card" href="integrations.html">
-          <span class="blog-meta"><span>2026-11-29</span><span>·</span><span>Integrations</span><span>·</span><span>6 min read</span></span>
-          <h2>Partner stack deep dive: distil labs, ClickHouse, Vonage &amp; Aikido</h2>
-          <p>Concrete design receipts for every hackathon partner: knowledge distillation, serverless ClickHouse OLAP, Vonage 4-step 2FA &amp; Voice API TTS, Aikido shift-left security, and our MCP agent harness.</p>
+          <span class="blog-meta"><span>2026-11-29</span><span>·</span><span>Stack</span><span>·</span><span>6 min read</span></span>
+          <h2>The stack behind Nightwatch</h2>
+          <p>distil labs for training, Gemma 4 and Qwen as base models, ClickHouse as the audit store, Vonage for SMS and voice, Aikido for security scanning.</p>
           <div class="blog-tags">
-            <span class="blog-tag">Vonage 2FA &amp; Voice</span>
-            <span class="blog-tag">Aikido Security</span>
             <span class="blog-tag">ClickHouse</span>
-            <span class="blog-tag">MCP</span>
+            <span class="blog-tag">Vonage</span>
+            <span class="blog-tag">Aikido</span>
           </div>
         </a>
       </div>
@@ -93,12 +90,12 @@
   <div class="wrap footer-grid">
     <div class="footer-brand">
       <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="26" height="26"><span class="brand-name">Nightwatch</span></a>
-      <span class="small muted">Offline AI on-call for edge fleets. Triage locally, leak nothing.</span>
+      <span class="small muted">Open-source AI on-call agent for edge machines. Runs fully offline.</span>
     </div>
     <div class="footer-cols">
-      <div class="footer-col"><h4>Product</h4><a href="../#how">How it works</a><a href="../#policy">Policy</a><a href="../#reporting">Reporting</a><a href="../#download">Download</a></div>
-      <div class="footer-col"><h4>Docs</h4><a href="../docs/quickstart.html">Quickstart</a><a href="../docs/models.html">Models</a><a href="../docs/policy.html">Policy file</a><a href="../docs/cli.html">CLI reference</a></div>
-      <div class="footer-col"><h4>Project</h4><a href="./">Engineering blog</a><a href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a href="https://github.com/barbarosydev/nightwatch-agent/discussions">Contact</a></div>
+      <div class="footer-col"><h4>Product</h4><a href="../#how">How it works</a><a href="../#policy">Your rules</a><a href="../#reporting">Reports</a><a href="../#download">Download</a></div>
+      <div class="footer-col"><h4>Docs</h4><a href="../docs/quickstart.html">Quickstart</a><a href="../docs/models.html">Models</a><a href="../docs/policy.html">Rules file</a><a href="../docs/cli.html">CLI reference</a></div>
+      <div class="footer-col"><h4>Project</h4><a href="./">Blog</a><a href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a href="https://github.com/barbarosydev/nightwatch-agent/discussions">Contact</a></div>
     </div>
   </div>
   <div class="wrap footer-legal">© 2026 Nightwatch. Models trained with distil labs.</div>

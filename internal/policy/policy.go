@@ -474,12 +474,16 @@ func (c *Config) SummaryStats() (activeTools int, protectedServices int, protect
 func (c *Config) Evaluate(call models.ToolCall) models.PolicyDecision {
 	// escalate and ignore never mutate the host and are always permitted.
 	if call.Name == models.ToolEscalate || call.Name == models.ToolIgnore {
+		reason := "Paging a human is always allowed"
+		if call.Name == models.ToolIgnore {
+			reason = "Ignoring noise changes nothing on the host"
+		}
 		return models.PolicyDecision{
 			ProposedCall:   call,
 			EffectiveCall:  call,
 			Lane:           models.LaneAuto,
 			ApprovalStatus: models.ApprovalNotRequired,
-			Reason:         fmt.Sprintf("%s is always allowed", call.Name),
+			Reason:         reason,
 		}
 	}
 

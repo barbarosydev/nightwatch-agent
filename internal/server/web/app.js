@@ -29,6 +29,14 @@
     return "pill pill-auto";
   }
 
+  // escalate and ignore pass policy in the AUTO lane, but a green "AUTO" next to
+  // an escalation reads as "fixed". Show what actually happened instead.
+  function laneBadge(r) {
+    if (r.tool === "escalate") return el("span", "pill pill-never", "ESCALATED");
+    if (r.tool === "ignore") return el("span", "pill pill-muted", "IGNORED");
+    return el("span", laneClass(r.lane), r.lane);
+  }
+
   function apiJSON(url, opts) {
     return fetch(url, opts).then(function (r) {
       return r.json().then(function (body) {
@@ -68,7 +76,7 @@
     logsEl.replaceChildren();
     var lines = data.log_lines || [];
     if (!lines.length) {
-      logsEl.appendChild(el("div", "tiny", "Waiting for station log lines…"));
+      logsEl.appendChild(el("div", "tiny", "Waiting for log lines…"));
     } else {
       lines.forEach(function (l) {
         logsEl.appendChild(el("div", "log-line " + classifyLogLine(l), l));
@@ -97,7 +105,7 @@
         simBtns.appendChild(btn);
       });
 
-      var pauseBtn = el("button", "btn btn-sm btn-ghost", "Pause auto-faults");
+      var pauseBtn = el("button", "btn btn-sm btn-ghost", "Pause random faults");
       pauseBtn.id = "btn-sim-pause";
       pauseBtn.type = "button";
       pauseBtn.addEventListener("click", function () {
@@ -113,13 +121,13 @@
 
     var pBtn = document.getElementById("btn-sim-pause");
     if (pBtn) {
-      pBtn.textContent = data.simulator_paused ? "Resume auto-faults" : "Pause auto-faults";
+      pBtn.textContent = data.simulator_paused ? "Resume random faults" : "Pause random faults";
       pBtn.className = data.simulator_paused ? "btn btn-sm btn-primary" : "btn btn-sm btn-ghost";
     }
   }
 
   function renderLive(data) {
-    document.getElementById("meta-model").textContent = data.model || "local specialist";
+    document.getElementById("meta-model").textContent = data.model || "local model";
     document.getElementById("meta-status").textContent = data.dry_run
       ? "dry-run"
       : (data.simulator_paused ? "paused" : "watching");
@@ -148,7 +156,7 @@
       var row = el("button", "dec-row" + (selected && selected.record.incident_id === r.incident_id ? " active" : ""));
       row.type = "button";
       var left = el("div", "row");
-      left.appendChild(el("span", laneClass(r.lane), r.lane));
+      left.appendChild(laneBadge(r));
       left.appendChild(el("span", "mono small", r.tool));
       left.appendChild(el("span", "tiny", r.station));
       row.appendChild(left);
@@ -168,7 +176,7 @@
     var detail = document.getElementById("dec-detail");
     var meta = document.getElementById("dec-meta");
     if (!dec) {
-      meta.textContent = "waiting for first burst…";
+      meta.textContent = "waiting for the first incident…";
       return;
     }
     var r = dec.record;
@@ -176,7 +184,7 @@
     detail.replaceChildren();
 
     var headRow = el("div", "row");
-    headRow.appendChild(el("span", laneClass(r.lane), r.lane));
+    headRow.appendChild(laneBadge(r));
     headRow.appendChild(el("span", "small", r.policy_reason));
     detail.appendChild(headRow);
 
@@ -185,14 +193,16 @@
     detail.appendChild(pre);
 
     var ul = el("ul", "check-list");
-    (dec.checks || []).forEach(function (c) { ul.appendChild(el("li", "", c)); });
+    // The policy reason is already shown next to the lane badge above.
+    (dec.checks || []).filter(function (c) { return c.indexOf("Policy ") !== 0; })
+      .forEach(function (c) { ul.appendChild(el("li", "", c)); });
     detail.appendChild(ul);
 
     detail.appendChild(el("p", "small muted", r.effect));
 
     if (dec.page_text) {
       var box = el("div", "sms-box");
-      box.appendChild(el("div", "tiny mono", "OUTBOUND PAGE · " + dec.page_text.length + " chars · 0B logs"));
+      box.appendChild(el("div", "tiny mono", "SMS · " + dec.page_text.length + " chars · no log text"));
       box.appendChild(el("div", "", dec.page_text));
       detail.appendChild(box);
     }
@@ -244,7 +254,7 @@
       var appEl = document.getElementById("approvals-list");
       appEl.replaceChildren();
       if (!approvals.length) {
-        appEl.appendChild(el("p", "muted small", "No ASK actions waiting for approval."));
+        appEl.appendChild(el("p", "muted small", "Nothing waiting for approval."));
       } else {
         approvals.forEach(function (pa) {
           var card = el("div", "item-card");
@@ -397,7 +407,7 @@
       state.lastAlertsKey = alSig;
       alEl.replaceChildren();
       if (!alerts.length) {
-        alEl.appendChild(el("p", "muted small", "No active BLOCK / CRITICAL alerts awaiting acknowledgment."));
+        alEl.appendChild(el("p", "muted small", "No unacknowledged critical alerts."));
       } else {
         alerts.forEach(function (al) {
           var card = el("div", "item-card");
@@ -439,7 +449,7 @@
       var obEl = document.getElementById("outbox-table");
       obEl.replaceChildren();
       if (!ob.messages || !ob.messages.length) {
-        obEl.appendChild(el("p", "muted small", "No outbound pages recorded yet."));
+        obEl.appendChild(el("p", "muted small", "No SMS or calls sent yet."));
       } else {
         obEl.appendChild(buildTable(["channel", "status", "kind", "text"], ob.messages));
       }
