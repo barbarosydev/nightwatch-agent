@@ -42,7 +42,7 @@ var sqlPresets = []SQLPreset{
 	{
 		ID:    "rollups",
 		Title: "Hourly rollup MV (90d TTL)",
-		SQL:   "SELECT toString(hour_bucket) AS hour, station, tool, countMerge(events_state) AS events, sumMerge(paged_state) AS pages FROM triage_rollups_hourly GROUP BY hour, station, tool ORDER BY hour DESC LIMIT 24",
+		SQL:   "SELECT toString(hour_bucket) AS hour, station, tool, countMerge(events_state) AS events, sumMerge(paged_state) AS pages, round(quantilesMerge(0.5, 0.95)(latency_q_state)[1], 1) AS p50_ms, round(quantilesMerge(0.5, 0.95)(latency_q_state)[2], 1) AS p95_ms, sumMapMerge(pii_map_state) AS pii_redacted FROM triage_rollups_hourly GROUP BY hour, station, tool ORDER BY hour DESC LIMIT 24",
 	},
 	{
 		ID:    "pii",
@@ -53,6 +53,11 @@ var sqlPresets = []SQLPreset{
 		ID:    "recent",
 		Title: "Recent audit records",
 		SQL:   "SELECT toString(ts) AS ts, incident_id, station, tool, lane, paged, latency_ms, substring(hash, 1, 12) AS hash_prefix FROM triage ORDER BY ts DESC LIMIT 20",
+	},
+	{
+		ID:    "chain",
+		Title: "SHA-256 chain links (SQL)",
+		SQL:   "SELECT toString(ts) AS ts, incident_id, substring(prev_hash, 1, 10) AS prev_link, substring(hash, 1, 10) AS hash_link, if(prev_hash = lagInFrame(hash, 1, '') OVER (ORDER BY ts ASC, incident_id ASC), 'ok', 'BROKEN') AS link_status FROM triage ORDER BY ts DESC, incident_id DESC LIMIT 20",
 	},
 	{
 		ID:    "outbox",

@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/barbarosydev/nightwatch-agent/internal/audit"
 	"github.com/barbarosydev/nightwatch-agent/internal/engine"
 	"github.com/barbarosydev/nightwatch-agent/internal/guardrails"
+	"github.com/barbarosydev/nightwatch-agent/internal/models"
 	"github.com/barbarosydev/nightwatch-agent/internal/ollama"
 	"github.com/barbarosydev/nightwatch-agent/internal/policy"
 	"github.com/barbarosydev/nightwatch-agent/internal/vonage"
@@ -195,5 +197,38 @@ func TestServerSecurityMiddlewareAndRateLimit(t *testing.T) {
 	}
 	if got := sanitizeCSVCell("-evil"); got != "'-evil" {
 		t.Fatalf("non-numeric leading dash should be neutralized, got %q", got)
+	}
+}
+
+func TestServerSQLPresetsExecuteInClickHouse(t *testing.T) {
+	store, err := audit.Open(t.TempDir())
+	if err != nil {
+		t.Skipf("chDB unavailable in test environment: %v", err)
+	}
+	defer store.Close()
+
+	rec := &models.TriageRecord{
+		IncidentID:      "inc-preset-01",
+		Station:         "bay-04",
+		Model:           "nightwatch-gemma4-e2b",
+		LogSHA256:       "abc123",
+		ProposedTool:    models.ToolFreeDisk,
+		ProposedArgs:    map[string]any{"mount": "/var/spool/offload"},
+		Tool:            models.ToolFreeDisk,
+		EffectiveArgs:   map[string]any{"mount": "/var/spool/offload"},
+		Lane:            models.LaneAuto,
+		LatencyMS:       195.0,
+		PIICounts:       map[string]uint32{"vin": 1, "ip": 2},
+		ApprovalStatus:  models.ApprovalNotRequired,
+		ExecutionStatus: models.ExecSimulated,
+	}
+	if err := store.RecordTriage(rec); err != nil {
+		t.Fatalf("RecordTriage: %v", err)
+	}
+
+	for _, preset := range sqlPresets {
+		if _, _, err := store.ReadOnlyQuery(preset.SQL); err != nil {
+			t.Fatalf("SQL preset %q failed: %v\nSQL: %s", preset.ID, err, preset.SQL)
+		}
 	}
 }

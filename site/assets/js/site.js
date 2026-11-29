@@ -181,7 +181,7 @@
       checks: ["Valid JSON, exactly one known tool", "bundle-91c0 appears in the log window", "Reason is an allowed value"],
       policy: "ask.quarantine_upload needs a code",
       outcome: "The upload is held in staging. The on-call phone gets a Verify code; the quarantine runs only after it is entered.",
-      page: "Nightwatch HOLD (bay-04): quarantine held (malware signature). Approve via Verify code or console. Ref 7c1e09ab. 2 PII local, 0B logs."
+      page: "Nightwatch HOLD (bay-04): quarantine held (malware hit). Approve via Verify code or console. Ref 7c1e09ab. 2 PII local, 0B logs."
     },
     sshd: {
       lane: "never", latency: "189 ms",
@@ -265,7 +265,7 @@
     var yamlOut = document.getElementById("policy-yaml");
     var PROT = {
       services: {
-        defaults: ["sshd", "systemd", "kernel", "firewalld", "auditd"], extra: [],
+        defaults: ["sshd", "systemd", "systemd-journald", "kernel", "firewalld", "auditd"], extra: [],
         re: /^[A-Za-z0-9][A-Za-z0-9@._-]{0,63}$/,
         hint: "Use a service name such as postgresql or nginx.service."
       },

@@ -62,3 +62,41 @@ func TestTailFileFollowsAppends(t *testing.T) {
 		t.Fatal("timed out waiting for tailed log line")
 	}
 }
+
+func TestTailFileRejectsExternalSymlinkOnRotation(t *testing.T) {
+	dir := t.TempDir()
+	outsideDir := t.TempDir()
+	outsideFile := filepath.Join(outsideDir, "secret.log")
+	if err := os.WriteFile(outsideFile, []byte("01:00:00 INFO outside\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "offload.log")
+	if err := os.WriteFile(path, []byte("01:00:00 INFO initial\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	lines := make(chan string, 8)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- TailFile(ctx, path, false, lines)
+	}()
+
+	time.Sleep(80 * time.Millisecond)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideFile, path); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case err := <-errCh:
+		if err == nil || err == context.DeadlineExceeded || err == context.Canceled {
+			t.Fatalf("expected explicit rotation error on external symlink, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for TailFile to fail closed on external symlink rotation")
+	}
+}
