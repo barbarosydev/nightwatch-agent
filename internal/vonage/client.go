@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -198,7 +199,22 @@ func SettingsFromEnv(getenv func(string) string) (*Settings, error) {
 		if strings.Contains(privRaw, "BEGIN") {
 			pemBytes = []byte(strings.ReplaceAll(privRaw, `\n`, "\n"))
 		} else {
-			pemBytes, err = os.ReadFile(privRaw)
+			abs, aerr := filepath.Abs(filepath.Clean(privRaw))
+			if aerr != nil {
+				return nil, fmt.Errorf("resolve VONAGE_PRIVATE_KEY path: %w", aerr)
+			}
+			root, rerr := os.OpenRoot(filepath.Dir(abs))
+			if rerr != nil {
+				return nil, fmt.Errorf("open VONAGE_PRIVATE_KEY directory: %w", rerr)
+			}
+			f, oerr := root.Open(filepath.Base(abs))
+			if oerr != nil {
+				_ = root.Close()
+				return nil, fmt.Errorf("read VONAGE_PRIVATE_KEY file: %w", oerr)
+			}
+			pemBytes, err = io.ReadAll(io.LimitReader(f, 64<<10))
+			_ = f.Close()
+			_ = root.Close()
 			if err != nil {
 				return nil, fmt.Errorf("read VONAGE_PRIVATE_KEY file: %w", err)
 			}

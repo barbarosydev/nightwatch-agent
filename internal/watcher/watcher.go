@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -146,12 +147,24 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 		reader *bufio.Reader
 	)
 
+	absPath, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return err
+	}
+	dirPath := filepath.Dir(absPath)
+	baseName := filepath.Base(absPath)
+
 	openFile := func(seekEnd bool) error {
 		if file != nil {
 			_ = file.Close()
 			file = nil
 		}
-		f, err := os.Open(path)
+		root, err := os.OpenRoot(dirPath)
+		if err != nil {
+			return err
+		}
+		f, err := root.Open(baseName)
+		_ = root.Close()
 		if err != nil {
 			return err
 		}

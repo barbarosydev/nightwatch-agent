@@ -27,6 +27,17 @@ func (stubPred) Predict(_ context.Context, _ string) (ollama.RawPrediction, erro
 	}, nil
 }
 
+func newLoopbackReq(method, path string, body *bytes.Buffer) *http.Request {
+	var r *http.Request
+	if body != nil {
+		r = httptest.NewRequest(method, "http://127.0.0.1:8000"+path, body)
+	} else {
+		r = httptest.NewRequest(method, "http://127.0.0.1:8000"+path, nil)
+	}
+	r.Host = "127.0.0.1:8000"
+	return r
+}
+
 func TestServerStrictCSPAndEndpoints(t *testing.T) {
 	pol, _ := policy.Parse([]byte(policy.DefaultPolicyYAML))
 	ob := vonage.NewOutbox(nil, nil, "", nil, nil)
@@ -39,9 +50,9 @@ func TestServerStrictCSPAndEndpoints(t *testing.T) {
 	srv := New("127.0.0.1:8000", eng)
 	handler := srv.Handler()
 
-	// 1. Root page serves strict CSP and zero CDN references.
+	// 1. Root page serves strict CSP, companion headers, and zero CDN references.
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := newLoopbackReq(http.MethodGet, "/", nil)
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET / status=%d", rec.Code)
@@ -49,6 +60,12 @@ func TestServerStrictCSPAndEndpoints(t *testing.T) {
 	csp := rec.Header().Get("Content-Security-Policy")
 	if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Fatalf("missing strict CSP header: %q", csp)
+	}
+	if rec.Header().Get("Cross-Origin-Opener-Policy") != "same-origin" {
+		t.Fatalf("missing COOP header: %q", rec.Header().Get("Cross-Origin-Opener-Policy"))
+	}
+	if rec.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
+		t.Fatalf("missing CORP header: %q", rec.Header().Get("Cross-Origin-Resource-Policy"))
 	}
 	if strings.Contains(rec.Body.String(), "https://") {
 		t.Fatalf("unexpected external URL in offline console HTML")
@@ -63,7 +80,7 @@ func TestServerStrictCSPAndEndpoints(t *testing.T) {
 	}
 
 	rec2 := httptest.NewRecorder()
-	handler.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+	handler.ServeHTTP(rec2, newLoopbackReq(http.MethodGet, "/api/state", nil))
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("GET /api/state status=%d", rec2.Code)
 	}
@@ -77,22 +94,97 @@ func TestServerStrictCSPAndEndpoints(t *testing.T) {
 
 	// 3. Reject non-POST on /api/query
 	rec3 := httptest.NewRecorder()
-	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/api/query", nil))
+	handler.ServeHTTP(rec3, newLoopbackReq(http.MethodGet, "/api/query", nil))
 	if rec3.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405 on GET /api/query, got %d", rec3.Code)
 	}
 
 	// 4. Reject invalid Ack gracefully
 	rec4 := httptest.NewRecorder()
-	handler.ServeHTTP(rec4, httptest.NewRequest(http.MethodPost, "/api/page/ack", bytes.NewBufferString(`{"ref":"missing"}`)))
+	handler.ServeHTTP(rec4, newLoopbackReq(http.MethodPost, "/api/page/ack", bytes.NewBufferString(`{"ref":"missing"}`)))
 	if rec4.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 on unknown ref ack, got %d", rec4.Code)
 	}
 
 	// 5. Pause and resume simulator auto-faults
 	rec5 := httptest.NewRecorder()
-	handler.ServeHTTP(rec5, httptest.NewRequest(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":true}`)))
+	handler.ServeHTTP(rec5, newLoopbackReq(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":true}`)))
 	if rec5.Code != http.StatusOK || !eng.SimulatorPaused() {
 		t.Fatalf("expected simulator paused=true, code=%d paused=%v", rec5.Code, eng.SimulatorPaused())
+	}
+}
+
+func TestServerSecurityMiddlewareAndRateLimit(t *testing.T) {
+	pol, _ := policy.Parse([]byte(policy.DefaultPolicyYAML))
+	ob := vonage.NewOutbox(nil, nil, "", nil, nil)
+	defer ob.StopAllTimers()
+	eng := engine.New(engine.Options{
+		Predictor:     stubPred{},
+		InitialPolicy: pol,
+		Outbox:        ob,
+	})
+	srv := New("127.0.0.1:8000", eng)
+	handler := srv.Handler()
+
+	// 1. DNS-rebinding protection: reject non-loopback Host header
+	recHost := httptest.NewRecorder()
+	badHostReq := httptest.NewRequest(http.MethodGet, "http://evil.example/api/health", nil)
+	badHostReq.Host = "evil.example"
+	handler.ServeHTTP(recHost, badHostReq)
+	if recHost.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-loopback Host, got %d", recHost.Code)
+	}
+
+	// 2. CSRF protection: reject cross-origin POST
+	recOrigin := httptest.NewRecorder()
+	badOriginReq := newLoopbackReq(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":true}`))
+	badOriginReq.Header.Set("Origin", "https://evil.example")
+	handler.ServeHTTP(recOrigin, badOriginReq)
+	if recOrigin.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin Origin, got %d", recOrigin.Code)
+	}
+
+	// 3. CSRF protection: reject cross-site Sec-Fetch-Site POST
+	recSFS := httptest.NewRecorder()
+	badSFSReq := newLoopbackReq(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":true}`))
+	badSFSReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	handler.ServeHTTP(recSFS, badSFSReq)
+	if recSFS.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-site Sec-Fetch-Site, got %d", recSFS.Code)
+	}
+
+	// 4. Allow same-origin loopback Origin
+	recSameOrigin := httptest.NewRecorder()
+	okOriginReq := newLoopbackReq(http.MethodPost, "/api/simulate/pause", bytes.NewBufferString(`{"paused":false}`))
+	okOriginReq.Header.Set("Origin", "http://127.0.0.1:8000")
+	okOriginReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	handler.ServeHTTP(recSameOrigin, okOriginReq)
+	if recSameOrigin.Code != http.StatusOK {
+		t.Fatalf("expected 200 for same-origin loopback request, got %d", recSameOrigin.Code)
+	}
+
+	// 5. Approval endpoint rate limiting (OTP brute-force defense)
+	for i := 0; i < approvalRateLimitMax; i++ {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, newLoopbackReq(http.MethodPost, "/api/approvals/inc-1/decide", bytes.NewBufferString(`{"action":"approve","code":"000000"}`)))
+		if rec.Code == http.StatusTooManyRequests {
+			t.Fatalf("unexpected 429 on request %d", i+1)
+		}
+	}
+	recLimit := httptest.NewRecorder()
+	handler.ServeHTTP(recLimit, newLoopbackReq(http.MethodPost, "/api/approvals/inc-1/decide", bytes.NewBufferString(`{"action":"approve","code":"000000"}`)))
+	if recLimit.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 after rate limit exceeded, got %d", recLimit.Code)
+	}
+
+	// 6. CSV formula neutralization
+	if got := sanitizeCSVCell("=CMD|' /C calc'!A0"); got != "'=CMD|' /C calc'!A0" {
+		t.Fatalf("expected leading quote on formula cell, got %q", got)
+	}
+	if got := sanitizeCSVCell("-12.5"); got != "-12.5" {
+		t.Fatalf("numeric negative should stay untouched, got %q", got)
+	}
+	if got := sanitizeCSVCell("-evil"); got != "'-evil" {
+		t.Fatalf("non-numeric leading dash should be neutralized, got %q", got)
 	}
 }

@@ -5,22 +5,30 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    permissions:
+      contents: read
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: stable
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
 
       - name: Check Go formatting
         run: |
@@ -33,7 +41,7 @@ jobs:
       - name: Go vet
         run: CGO_ENABLED=0 go vet ./...
 
-      - name: Install libchdb.so
+      - name: Install libchdb.so (pinned & SHA-256 verified)
         run: bash scripts/setup-libchdb.sh .nightwatch/lib
 
       - name: Run tests with race detector
@@ -45,11 +53,16 @@ jobs:
         run: CGO_ENABLED=0 go build -trimpath -o bin/nightwatch ./cmd/nightwatch
 
   secrets:
+    permissions:
+      contents: read
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+
       - name: Install pinned gitleaks CLI (SHA-256 verified)
         env:
           GITLEAKS_VERSION: "8.30.1"
@@ -64,5 +77,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gitleaks-bin"
           install -m 0755 "$tmp/gitleaks" "$RUNNER_TEMP/gitleaks-bin/gitleaks"
           echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+
       - name: Scan repository history for secrets
         run: gitleaks detect --no-banner --redact --source . --config .gitleaks.toml

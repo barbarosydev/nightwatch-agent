@@ -1,6 +1,6 @@
 module github.com/barbarosydev/nightwatch-agent
 
-go 1.24
+go 1.27.4
 
 require (
 	github.com/chdb-io/chdb-go/v2 v2.4.0
