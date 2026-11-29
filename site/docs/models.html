@@ -74,7 +74,8 @@ nightwatch models</pre></div>
   https://huggingface.co/barbarosydev/nightwatch-r3-gguf/resolve/main/nightwatch-gemma4-e2b-r3-q5-q5_k_m.gguf
 curl -fL -o nightwatch-gemma4-e2b.Modelfile \
   https://huggingface.co/barbarosydev/nightwatch-r3-gguf/resolve/main/modelfiles/nightwatch-gemma4-e2b.Modelfile
-ollama create nightwatch-gemma4-e2b -f nightwatch-gemma4-e2b.Modelfile</pre></div>
+sed 's|{{GGUF_PATH}}|./nightwatch-gemma4-e2b-r3-q5-q5_k_m.gguf|g' nightwatch-gemma4-e2b.Modelfile &gt; nightwatch-gemma4-e2b.rendered.Modelfile
+ollama create nightwatch-gemma4-e2b -f nightwatch-gemma4-e2b.rendered.Modelfile</pre></div>
     <p>Always use the bundled <code class="ic">.Modelfile</code> rather than bare <code class="ic">ollama run hf.co/...</code> so Ollama applies Nightwatch's exact renderer, parser, system prompt, and <code class="ic">temperature 0.0</code>. Checksums for all four files live in <a href="https://huggingface.co/barbarosydev/nightwatch-r3-gguf/blob/main/SHA256SUMS.txt"><code class="ic">SHA256SUMS.txt</code></a>.</p>
   </section>
 

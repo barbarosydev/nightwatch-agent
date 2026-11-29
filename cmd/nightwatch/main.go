@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -112,15 +113,16 @@ func cmdDoctor(args []string) int {
 	host := config.OllamaHost()
 	client, err := ollama.NewClient(host, "")
 	if err != nil {
-		fmt.Printf("err  ollama      %v\n", err)
+		fmt.Printf("err  ollama      invalid OLLAMA_HOST (must be loopback http://127.0.0.1:11434)\n")
 		okAll = false
 	} else {
+		safeHost := client.BaseURL()
 		catalog, lerr := client.ListModels(context.Background())
 		if lerr != nil {
-			fmt.Printf("err  ollama      unreachable at %s (%v)\n", host, lerr)
+			fmt.Printf("err  ollama      unreachable at %s (%v)\n", safeHost, lerr)
 			okAll = false
 		} else {
-			fmt.Printf("ok   ollama      %s\n", strings.TrimPrefix(strings.TrimPrefix(host, "http://"), "https://"))
+			fmt.Printf("ok   ollama      %s\n", strings.TrimPrefix(strings.TrimPrefix(safeHost, "http://"), "https://"))
 			if *modelOverride != "" {
 				if info, ok := ollama.MatchTag(catalog, *modelOverride); ok {
 					fmt.Printf("ok   model       %s (%s)\n", info.Name, formatBytes(info.Size))
@@ -195,6 +197,37 @@ func cmdDoctor(args []string) int {
 	return 0
 }
 
+func sanitizeOllamaHostForDisplay(raw string) string {
+	if safe, err := ollama.AssertLoopbackURL(raw); err == nil {
+		return safe
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "[invalid OLLAMA_HOST]"
+	}
+	// Strip userinfo, query, and fragment so credentials can never be echoed.
+	return u.Scheme + "://" + u.Host
+}
+
+func matchTierInCatalog(catalog map[string]ollama.ModelInfo, tier models.SpecialistTier) (ollama.ModelInfo, bool) {
+	if catalog == nil {
+		return ollama.ModelInfo{}, false
+	}
+	candidates := make([]string, 0, len(models.SpecialistPreference)+2)
+	candidates = append(candidates, tier.Tag, tier.AltTag)
+	for _, pref := range models.SpecialistPreference {
+		if pref != tier.Tag && pref != tier.AltTag && strings.HasPrefix(pref, tier.Tag+"-") {
+			candidates = append(candidates, pref)
+		}
+	}
+	for _, tag := range candidates {
+		if info, ok := ollama.MatchTag(catalog, tag); ok {
+			return info, true
+		}
+	}
+	return ollama.ModelInfo{}, false
+}
+
 func cmdModels(args []string) int {
 	fs := flag.NewFlagSet("models", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "Emit JSON model catalog and local installation status")
@@ -202,20 +235,24 @@ func cmdModels(args []string) int {
 		return 2
 	}
 
-	host := config.OllamaHost()
+	rawHost := config.OllamaHost()
+	displayHost := sanitizeOllamaHostForDisplay(rawHost)
 	var (
 		catalog   map[string]ollama.ModelInfo
 		activeTag string
 		ollamaErr string
 	)
-	if cli, err := ollama.NewClient(host, ""); err != nil {
-		ollamaErr = err.Error()
-	} else if cat, lerr := cli.ListModels(context.Background()); lerr != nil {
-		ollamaErr = lerr.Error()
+	if cli, err := ollama.NewClient(rawHost, ""); err != nil {
+		ollamaErr = "invalid OLLAMA_HOST: only loopback http(s)://127.0.0.1 or localhost is allowed"
 	} else {
-		catalog = cat
-		if info, ok := ollama.PickSpecialist(cat); ok {
-			activeTag = info.Name
+		displayHost = cli.BaseURL()
+		if cat, lerr := cli.ListModels(context.Background()); lerr != nil {
+			ollamaErr = lerr.Error()
+		} else {
+			catalog = cat
+			if info, ok := ollama.PickSpecialist(cat); ok {
+				activeTag = info.Name
+			}
 		}
 	}
 
@@ -230,7 +267,7 @@ func cmdModels(args []string) int {
 	}
 
 	items := make([]tierStatus, 0, len(models.PublishedTiers))
-	anyInstalled := false
+	anyInstalled := activeTag != ""
 	for _, t := range models.PublishedTiers {
 		item := tierStatus{
 			SpecialistTier: t,
@@ -238,19 +275,12 @@ func cmdModels(args []string) int {
 			WeightsURL:     models.HFModelRepoURL + "/resolve/main/" + t.GGUFFile,
 			ModelfileURL:   models.HFModelRepoURL + "/resolve/main/modelfiles/" + t.Modelfile,
 		}
-		if catalog != nil {
-			if info, ok := ollama.MatchTag(catalog, t.Tag); ok {
-				item.Installed = true
-				item.InstalledTag = info.Name
-			} else if info, ok := ollama.MatchTag(catalog, t.AltTag); ok {
-				item.Installed = true
-				item.InstalledTag = info.Name
-			}
-			if item.Installed {
-				anyInstalled = true
-				if activeTag != "" && item.InstalledTag == activeTag {
-					item.Active = true
-				}
+		if info, ok := matchTierInCatalog(catalog, t); ok {
+			item.Installed = true
+			item.InstalledTag = info.Name
+			anyInstalled = true
+			if activeTag != "" && item.InstalledTag == activeTag {
+				item.Active = true
 			}
 		}
 		items = append(items, item)
@@ -260,7 +290,7 @@ func cmdModels(args []string) int {
 		out := map[string]any{
 			"huggingface_repo": models.HFModelRepoURL,
 			"installer_url":    models.InstallerScriptURL,
-			"ollama_host":      host,
+			"ollama_host":      displayHost,
 			"ollama_reachable": ollamaErr == "",
 			"ollama_error":     ollamaErr,
 			"active_model":     activeTag,
@@ -290,7 +320,7 @@ func cmdModels(args []string) int {
 
 	fmt.Println()
 	if ollamaErr != "" {
-		fmt.Printf("Ollama not reachable at %s (%s).\n", host, ollamaErr)
+		fmt.Printf("Ollama not reachable at %s (%s).\n", displayHost, ollamaErr)
 		fmt.Println("Start Ollama ('ollama serve' or open the Ollama app), then install a specialist:")
 	} else if !anyInstalled {
 		fmt.Println("No specialist model installed yet. Install automatically for your RAM:")

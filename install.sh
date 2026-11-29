@@ -15,7 +15,6 @@ DEFAULT_MODEL_BASE_URL="https://huggingface.co/barbarosydev/nightwatch-r3-gguf/r
 NIGHTWATCH_MODEL_BASE_URL="${NIGHTWATCH_MODEL_BASE_URL:-$DEFAULT_MODEL_BASE_URL}"
 NIGHTWATCH_SRC_DIR="${NIGHTWATCH_SRC_DIR:-}"
 NIGHTWATCH_MODEL_DIR="${NIGHTWATCH_MODEL_DIR:-}"
-NIGHTWATCH_SKIP_CHECKSUM="${NIGHTWATCH_SKIP_CHECKSUM:-0}"
 MODEL_TIER="${NIGHTWATCH_MODEL:-auto}"
 SKIP_MODEL="${NIGHTWATCH_SKIP_MODEL:-0}"
 MODEL_ONLY="0"
@@ -128,16 +127,17 @@ sha256_file() {
   fi
 }
 
-verify_gguf_sha256() {
+verify_file_sha256() {
   file_path="$1"
   expected="$2"
-  if [ "$NIGHTWATCH_SKIP_CHECKSUM" = "1" ] || [ -z "$expected" ]; then
-    return 0
+  if [ -z "$expected" ]; then
+    echo "err  missing expected SHA-256 digest for $(basename "$file_path")" >&2
+    return 1
   fi
   actual="$(sha256_file "$file_path")"
   if [ -z "$actual" ]; then
-    echo "warn no sha256 tool found (sha256sum/shasum/openssl); skipping checksum verification" >&2
-    return 0
+    echo "err  no sha256 tool found (sha256sum/shasum/openssl); cannot verify checksum" >&2
+    return 1
   fi
   if [ "$actual" != "$expected" ]; then
     echo "err  SHA-256 mismatch for $(basename "$file_path")" >&2
@@ -301,6 +301,8 @@ install_model_tier() {
       GGUF_NAME="nightwatch-gemma4-e2b-r3-q5-q5_k_m.gguf"
       MODELFILE_NAME="nightwatch-gemma4-e2b.Modelfile"
       EXPECTED_SHA256="05670e7a731e31f6262b6fa2a553ff23107d9584c503454a3162e1c98ea85e66"
+      EXPECTED_HF_MF_SHA256="6187f7a715c39e8016d9d3ae175870df5d9e0231689d3c4e586d78d5c77c588d"
+      EXPECTED_REPO_MF_SHA256="cda16e162239c0619e918c6558eeb7e968a26a91cd5519e8ea6bbbbe98163237"
       ;;
     balanced)
       MODEL_TAG="nightwatch-qwen35-2b"
@@ -308,6 +310,8 @@ install_model_tier() {
       GGUF_NAME="nightwatch-qwen35-2b-r3-q5-q5_k_m.gguf"
       MODELFILE_NAME="nightwatch-qwen35-2b.Modelfile"
       EXPECTED_SHA256="2b3125737d0390418acc5da8b037dd05e5f248e27fe867ad9fdf620ae68b0750"
+      EXPECTED_HF_MF_SHA256="328044fc5f9db2d020fb2d2effbcae34abcf93ba0c80b1684e535da165338753"
+      EXPECTED_REPO_MF_SHA256="38ab9cf06ef09a9d72c50af28fc9d1c7605056e587d5f117bf96a5e71ae0d48b"
       ;;
     small)
       MODEL_TAG="nightwatch-qwen35-0.8b"
@@ -315,6 +319,8 @@ install_model_tier() {
       GGUF_NAME="nightwatch-qwen35-0.8b-r3-q8-q8_0.gguf"
       MODELFILE_NAME="nightwatch-qwen35-0.8b.Modelfile"
       EXPECTED_SHA256="189ebd0832b61bc5001524fa8c0e1595cd726fea4138b5e6ca2ee3b54f9ae9bb"
+      EXPECTED_HF_MF_SHA256="7069bd67080d7b6b4b46fac888d9d1ba51cb3109e853c606719e6d573e3b25af"
+      EXPECTED_REPO_MF_SHA256="38ab9cf06ef09a9d72c50af28fc9d1c7605056e587d5f117bf96a5e71ae0d48b"
       ;;
     tiny)
       MODEL_TAG="nightwatch-qwen3-0.6b"
@@ -322,6 +328,8 @@ install_model_tier() {
       GGUF_NAME="nightwatch-qwen3-0.6b-r3-q8-q8_0.gguf"
       MODELFILE_NAME="nightwatch-qwen3-0.6b.Modelfile"
       EXPECTED_SHA256="b8d3fb3ef510cd67d8d79df482c9f29bce2f67bb51f32aef330460ae8504667d"
+      EXPECTED_HF_MF_SHA256="c82b87f8bfa68c35d3f4b68812aa83a3cfa4d51a2de46a6ed7a506e626b76877"
+      EXPECTED_REPO_MF_SHA256="83e384d343e96318655c41e3c52bb995a9cbd8e63ea13d7a4c6684e3d2024e35"
       ;;
     *)
       echo "Unknown model tier: $tier" >&2
@@ -346,7 +354,7 @@ install_model_tier() {
   if [ -z "$GGUF_PATH" ]; then
     GGUF_PATH="$MODEL_CACHE/$GGUF_NAME"
     if [ -f "$GGUF_PATH" ]; then
-      if ! verify_gguf_sha256 "$GGUF_PATH" "$EXPECTED_SHA256"; then
+      if ! verify_file_sha256 "$GGUF_PATH" "$EXPECTED_SHA256"; then
         echo "warn cached $GGUF_NAME failed SHA-256 check; re-downloading ..." >&2
         rm -f "$GGUF_PATH"
       else
@@ -357,7 +365,7 @@ install_model_tier() {
       GGUF_PART="$GGUF_PATH.part"
       echo "Downloading specialist weights ($GGUF_NAME) from $NIGHTWATCH_MODEL_BASE_URL ..."
       curl -fL --progress-bar -C - -o "$GGUF_PART" "$NIGHTWATCH_MODEL_BASE_URL/$GGUF_NAME"
-      if ! verify_gguf_sha256 "$GGUF_PART" "$EXPECTED_SHA256"; then
+      if ! verify_file_sha256 "$GGUF_PART" "$EXPECTED_SHA256"; then
         rm -f "$GGUF_PART"
         return 1
       fi
@@ -365,17 +373,27 @@ install_model_tier() {
       echo "ok  downloaded & verified $GGUF_NAME (SHA-256)"
     fi
   else
-    verify_gguf_sha256 "$GGUF_PATH" "$EXPECTED_SHA256"
+    verify_file_sha256 "$GGUF_PATH" "$EXPECTED_SHA256"
     echo "ok  using local weights $GGUF_PATH (SHA-256 verified)"
   fi
 
   MF_TPL=""
   if [ -n "$NIGHTWATCH_SRC_DIR" ] && [ -f "$NIGHTWATCH_SRC_DIR/models/modelfiles/$MODELFILE_NAME" ]; then
     MF_TPL="$NIGHTWATCH_SRC_DIR/models/modelfiles/$MODELFILE_NAME"
+    verify_file_sha256 "$MF_TPL" "$EXPECTED_REPO_MF_SHA256"
   else
     MF_TPL="$TMPDIR/$MODELFILE_NAME"
-    if ! curl -fsSL -o "$MF_TPL" "$NIGHTWATCH_MODEL_BASE_URL/modelfiles/$MODELFILE_NAME" 2>/dev/null; then
+    if curl -fsSL -o "$MF_TPL" "$NIGHTWATCH_MODEL_BASE_URL/modelfiles/$MODELFILE_NAME" 2>/dev/null; then
+      if ! verify_file_sha256 "$MF_TPL" "$EXPECTED_HF_MF_SHA256"; then
+        rm -f "$MF_TPL"
+        return 1
+      fi
+    else
       curl -fsSL -o "$MF_TPL" "https://raw.githubusercontent.com/$NIGHTWATCH_REPO/main/models/modelfiles/$MODELFILE_NAME"
+      if ! verify_file_sha256 "$MF_TPL" "$EXPECTED_REPO_MF_SHA256"; then
+        rm -f "$MF_TPL"
+        return 1
+      fi
     fi
   fi
 
@@ -412,9 +430,7 @@ if [ "$SKIP_MODEL" != "1" ]; then
   fi
 fi
 
-# 5. Run preflight doctor.
+# 5. Run preflight doctor (only against the managed install binary, never an arbitrary PATH entry).
 if [ -x "$BIN_DIR/nightwatch" ]; then
   NIGHTWATCH_HOME="$NIGHTWATCH_HOME" "$BIN_DIR/nightwatch" doctor || true
-elif command -v nightwatch >/dev/null 2>&1; then
-  NIGHTWATCH_HOME="$NIGHTWATCH_HOME" nightwatch doctor || true
 fi
