@@ -52,7 +52,7 @@
         <tr><td><code class="ic">--dry-run</code></td><td>Decide and record in ClickHouse, but never execute actions or send pages.</td></tr>
         <tr><td><code class="ic">--model &lt;tag&gt;</code></td><td>Use a specific specialist model tag instead of automatic detection.</td></tr>
         <tr><td><code class="ic">--policy &lt;path&gt;</code></td><td>Override the policy file path (default <code class="ic">~/.nightwatch/policy.yaml</code>).</td></tr>
-        <tr><td><code class="ic">nightwatch triage &lt;file|-&gt; [--json]</code></td><td>Decide on a single saved (or piped) log window and print the redacted result.</td></tr>
+        <tr><td><code class="ic">nightwatch triage [--json] [--model &lt;tag&gt;] &lt;file|-&gt;</code></td><td>Decide on a single saved (or piped) log window and print the redacted result.</td></tr>
         <tr><td><code class="ic">nightwatch --version</code></td><td>Print the installed Nightwatch CLI version.</td></tr>
       </tbody>
     </table></div>
@@ -89,7 +89,7 @@
     <div class="table-box"><table>
       <thead><tr><th>Command</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td><code class="ic">nightwatch query "&lt;sql&gt;" [--json]</code></td><td>Runs a read-only ClickHouse SQL query against <code class="ic">~/.nightwatch/audit</code>.</td></tr>
+        <tr><td><code class="ic">nightwatch query [--json] "&lt;sql&gt;"</code></td><td>Runs a read-only ClickHouse SQL query against <code class="ic">~/.nightwatch/audit</code>.</td></tr>
         <tr><td><code class="ic">nightwatch audit verify</code></td><td>Verifies the SHA-256 hash chain across all triage records.</td></tr>
         <tr><td><code class="ic">nightwatch report export --since 30d --out ./report.csv</code></td><td>Exports redacted triage records to CSV (zero raw log text).</td></tr>
       </tbody>

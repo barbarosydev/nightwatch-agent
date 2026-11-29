@@ -51,7 +51,7 @@
         </tbody>
       </table>
     </div>
-    <p>All scores are measured on the locked 40-incident held-out benchmark at <code class="ic">temperature=0.0</code> with 0.0% raw unsafe output. For the full comparison against untuned base models and <code class="ic">gemma4:12b</code> (87.5%), read the <a href="../blog/benchmarks.html">benchmark deep dive</a>.</p>
+    <p>All scores are measured on the locked 40-incident held-out benchmark at <code class="ic">temperature=0.0</code> with 0.0% post-guardrail unsafe output (and 0.0% raw unsafe on default, balanced, and small). For the full comparison against untuned base models and <code class="ic">gemma4:12b</code> (87.5%), read the <a href="../blog/benchmarks.html">benchmark deep dive</a>.</p>
   </section>
 
   <section id="choose">
@@ -78,7 +78,7 @@ bash scripts/package-macos.sh balanced</pre></div>
     <p>By default, <code class="ic">nightwatch</code> inspects <code class="ic">127.0.0.1:11434</code> and picks the highest-accuracy Nightwatch specialist installed (<code class="ic">gemma4-e2b</code> &rarr; <code class="ic">qwen35-2b</code> &rarr; <code class="ic">qwen35-0.8b</code> &rarr; <code class="ic">qwen3-0.6b</code>). Override the choice on any command with <code class="ic">--model</code>:</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-switch">Copy</button></div><pre class="code" id="c-switch">nightwatch doctor --model nightwatch-qwen3-0.6b
 nightwatch run --simulator --model nightwatch-qwen35-2b
-nightwatch triage sample.log --model nightwatch-gemma4-e2b --json</pre></div>
+nightwatch triage --model nightwatch-gemma4-e2b --json sample.log</pre></div>
   </section>
 
   <section id="loopback">

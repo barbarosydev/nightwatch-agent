@@ -10,7 +10,7 @@ Offline local AI on-call agent for edge fleets, written in **Go** with embedded 
 - **Zero raw log egress (`internal/redaction`):** Linear-time RE2 scrubbing of tokens, emails, VINs, IPv4/IPv6, usernames, and phone numbers. Raw log text never leaves the host or enters ClickHouse.
 - **Embedded ClickHouse audit store (`internal/audit`):** `chdb-go/v2` backed by `~/.nightwatch/audit` (`triage` partitioned by `toYYYYMM(ts)`, 90-day hourly `AggregatingMergeTree` rollup MV, `approvals`, `outbox`, SHA-256 hash chain, read-only SQL, CSV export).
 - **Vonage outbound channel (`internal/vonage`):** Off unless `VONAGE_API_KEY`, `VONAGE_API_SECRET`, and `NIGHTWATCH_ONCALL_NUMBER` are set (and `NIGHTWATCH_VONAGE != 0`). Verify v2 2FA (SMS + Voice fallback + cancel), zero-PII GSM-7 <=160-char store-and-forward SMS outbox (max 6/hr + quiet hours), and Voice API TTS on unacknowledged `BLOCK`/`CRITICAL` (with Verify voice fallback / offline mode).
-- **Embedded Local Console (`internal/server`):** Served automatically at `http://127.0.0.1:8000` by `nightwatch run` (`Live`, `Approvals`, `Reports`, `SQL`). Zero CDN, strict CSP, text-node DOM only, plus lock-safe loopback proxy endpoints for CLI commands.
+- **Embedded Local Console (`internal/server`):** Served automatically at `http://127.0.0.1:8000` by `nightwatch run` (`Live`, `Approvals`, `Reports`, `SQL` with 6 ClickHouse OLAP presets). Zero CDN, strict CSP + COOP/CORP/Permissions-Policy, loopback `Host` & exact-authority same-origin CSRF checks, `/api/approvals/` rate limiting, formula-safe CSV export, text-node DOM only, plus lock-safe loopback proxy endpoints for CLI commands.
 - **Product Website, Docs & Engineering Blog (`site/`):** Static, strict-CSP, zero-CDN product landing page, user documentation (`site/docs/`), and technical engineering blog (`site/blog/`), deployed to `https://barbarosydev.github.io/nightwatch-agent/` via `.github/workflows/pages.yml`. Preview locally with `python3 -m http.server 4173 --bind 127.0.0.1 --directory site`.
 
 ## Commands
@@ -19,11 +19,12 @@ Use `task` (see `Taskfile.yml`):
 
 | Command | Purpose |
 | --- | --- |
-| `task setup:chdb` | Install `libchdb` into `~/.nightwatch/lib` for local builds |
-| `task build` | Build `./bin/nightwatch` with `@loader_path` / `$ORIGIN` rpath |
-| `task test` | Run `go test -race ./...` |
-| `task lint` | `gofmt` check, `go vet ./...`, `gitleaks` |
-| `task ci` | Full gate (`task lint` + `task test` + `task build`) |
+| `task setup:chdb` | Install pinned, SHA-256-verified `libchdb` (`v26.11.1`) into `.nightwatch/lib` and `~/.nightwatch/lib` |
+| `task build` | Build pure-Go `./bin/nightwatch` (`CGO_ENABLED=0`, loads `libchdb.so` via `purego`) |
+| `task test` | Run `go test -v -count=1 ./...` |
+| `task test:race` | Run `go test -race -count=1 ./...` |
+| `task lint` | `gofmt` check, `go vet ./...`, `gitleaks`, offline `aikido-local-scanner pre-commit-scan` |
+| `task ci` | Full gate (`task lint` + `task test:race` + `task build`) |
 | `task package:macos` | Build 4 offline macOS per-model `.tar.gz` bundles in `dist/` |
 
 ## Hard Rules

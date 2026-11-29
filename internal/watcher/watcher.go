@@ -3,8 +3,11 @@ package watcher
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -146,24 +149,35 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 		reader *bufio.Reader
 	)
 
+	absPath, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return err
+	}
+	dirPath := filepath.Dir(absPath)
+	baseName := filepath.Base(absPath)
+
 	openFile := func(seekEnd bool) error {
-		if file != nil {
-			_ = file.Close()
-			file = nil
-		}
-		f, err := os.Open(path)
+		root, err := os.OpenRoot(dirPath)
 		if err != nil {
 			return err
 		}
+		f, err := root.Open(baseName)
+		_ = root.Close()
+		if err != nil {
+			return err
+		}
+		var nextOffset int64
 		if seekEnd {
-			pos, err := f.Seek(0, io.SeekEnd)
-			if err == nil {
-				offset = pos
+			pos, serr := f.Seek(0, io.SeekEnd)
+			if serr == nil {
+				nextOffset = pos
 			}
-		} else {
-			offset = 0
+		}
+		if file != nil {
+			_ = file.Close()
 		}
 		file = f
+		offset = nextOffset
 		reader = bufio.NewReaderSize(f, 64*1024)
 		return nil
 	}
@@ -176,6 +190,16 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 			_ = file.Close()
 		}
 	}()
+
+	statConfined := func() (os.FileInfo, error) {
+		root, err := os.OpenRoot(dirPath)
+		if err != nil {
+			return nil, err
+		}
+		info, err := root.Stat(baseName)
+		_ = root.Close()
+		return info, err
+	}
 
 	ticker := time.NewTicker(150 * time.Millisecond)
 	defer ticker.Stop()
@@ -204,12 +228,22 @@ func TailFile(ctx context.Context, path string, fromStart bool, outCh chan<- str
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			// Detect log truncation or rotation cleanly.
+			// Detect log truncation or rotation cleanly within the confined directory.
 			curStat, err1 := file.Stat()
-			pathStat, err2 := os.Stat(path)
-			if err2 == nil {
-				if err1 != nil || !os.SameFile(curStat, pathStat) || pathStat.Size() < offset {
-					_ = openFile(false)
+			pathStat, err2 := statConfined()
+			if err2 != nil {
+				if errors.Is(err2, os.ErrNotExist) {
+					// Transient gap during atomic log rotation; retry on next tick.
+					continue
+				}
+				return fmt.Errorf("watch rotated log %s: %w", path, err2)
+			}
+			if err1 != nil || !os.SameFile(curStat, pathStat) || pathStat.Size() < offset {
+				if rerr := openFile(false); rerr != nil {
+					if errors.Is(rerr, os.ErrNotExist) {
+						continue
+					}
+					return fmt.Errorf("reopen rotated log %s: %w", path, rerr)
 				}
 			}
 		}

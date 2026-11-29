@@ -1,14 +1,20 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"embed"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/barbarosydev/nightwatch-agent/internal/audit"
@@ -36,7 +42,7 @@ var sqlPresets = []SQLPreset{
 	{
 		ID:    "rollups",
 		Title: "Hourly rollup MV (90d TTL)",
-		SQL:   "SELECT toString(hour_bucket) AS hour, station, tool, countMerge(events_state) AS events, sumMerge(paged_state) AS pages FROM triage_rollups_hourly GROUP BY hour, station, tool ORDER BY hour DESC LIMIT 24",
+		SQL:   "SELECT toString(hour_bucket) AS hour, station, tool, countMerge(events_state) AS events, sumMerge(paged_state) AS pages, round(quantilesMerge(0.5, 0.95)(latency_q_state)[1], 1) AS p50_ms, round(quantilesMerge(0.5, 0.95)(latency_q_state)[2], 1) AS p95_ms, sumMapMerge(pii_map_state) AS pii_redacted FROM triage_rollups_hourly GROUP BY hour, station, tool ORDER BY hour DESC LIMIT 24",
 	},
 	{
 		ID:    "pii",
@@ -49,17 +55,30 @@ var sqlPresets = []SQLPreset{
 		SQL:   "SELECT toString(ts) AS ts, incident_id, station, tool, lane, paged, latency_ms, substring(hash, 1, 12) AS hash_prefix FROM triage ORDER BY ts DESC LIMIT 20",
 	},
 	{
+		ID:    "chain",
+		Title: "SHA-256 chain links (SQL)",
+		SQL:   "SELECT toString(ts) AS ts, incident_id, substring(prev_hash, 1, 10) AS prev_link, substring(hash, 1, 10) AS hash_link, if(prev_hash = lagInFrame(hash, 1, '') OVER (ORDER BY ts ASC, incident_id ASC), 'ok', 'BROKEN') AS link_status FROM triage ORDER BY ts DESC, incident_id DESC LIMIT 20",
+	},
+	{
 		ID:    "outbox",
 		Title: "Outbound SMS & Voice SLA",
 		SQL:   "SELECT channel, status, count() AS n FROM (SELECT message_id, argMax(channel, recorded_at) AS channel, argMax(status, recorded_at) AS status FROM outbox GROUP BY message_id) GROUP BY channel, status ORDER BY n DESC",
 	},
 }
 
+const (
+	approvalRateLimitMax    = 20
+	approvalRateLimitWindow = time.Minute
+)
+
 // Server serves the zero-CDN strict-CSP local console and loopback CLI proxy API.
 type Server struct {
 	eng  *engine.Engine
 	mux  *http.ServeMux
 	addr string
+
+	rateMu        sync.Mutex
+	approvalTimes []time.Time
 }
 
 // New constructs the embedded HTTP server bound to loopback (default 127.0.0.1:8000).
@@ -73,9 +92,28 @@ func New(addr string, eng *engine.Engine) *Server {
 	return s
 }
 
-// Handler returns the root http.Handler wrapped with strict security headers.
+// Handler returns the root http.Handler wrapped with strict security headers,
+// loopback Host validation (DNS-rebinding defense), and same-origin checks on mutating routes.
 func (s *Server) Handler() http.Handler {
 	return securityHeaders(s.mux)
+}
+
+func (s *Server) allowApprovalRequest(now time.Time) bool {
+	s.rateMu.Lock()
+	defer s.rateMu.Unlock()
+	cutoff := now.Add(-approvalRateLimitWindow)
+	kept := s.approvalTimes[:0]
+	for _, ts := range s.approvalTimes {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= approvalRateLimitMax {
+		s.approvalTimes = kept
+		return false
+	}
+	s.approvalTimes = append(kept, now)
+	return true
 }
 
 // ListenAndServe starts the local HTTP server and shuts it down cleanly when ctx cancels.
@@ -98,6 +136,80 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	return err
 }
 
+func isLoopbackHostname(host string) bool {
+	h := strings.TrimSpace(strings.ToLower(host))
+	if h == "" {
+		return false
+	}
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = h[1 : len(h)-1]
+	}
+	if h == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(h)
+	return err == nil && ip.IsLoopback()
+}
+
+func isValidLoopbackHostHeader(rawHost string) bool {
+	if rawHost == "" {
+		return false
+	}
+	if h, _, err := net.SplitHostPort(rawHost); err == nil {
+		return isLoopbackHostname(h)
+	}
+	return isLoopbackHostname(rawHost)
+}
+
+func normalizeAuthority(rawHost, scheme string) (string, string, bool) {
+	rawHost = strings.TrimSpace(rawHost)
+	if rawHost == "" {
+		return "", "", false
+	}
+	var host, port string
+	if h, p, err := net.SplitHostPort(rawHost); err == nil {
+		host, port = h, p
+	} else {
+		host = rawHost
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "]"), "[")
+	if !isLoopbackHostname(host) || port == "" {
+		return "", "", false
+	}
+	return host, port, true
+}
+
+func isSameOrigin(originHeader string, r *http.Request) bool {
+	u, err := url.Parse(originHeader)
+	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	expectedScheme := "http"
+	if r.TLS != nil {
+		expectedScheme = "https"
+	}
+	if !strings.EqualFold(u.Scheme, expectedScheme) {
+		return false
+	}
+	origHost, origPort, ok1 := normalizeAuthority(u.Host, expectedScheme)
+	reqHost, reqPort, ok2 := normalizeAuthority(r.Host, expectedScheme)
+	return ok1 && ok2 && origHost == reqHost && origPort == reqPort
+}
+
+func isMutatingMethod(method string) bool {
+	switch method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	default:
+		return false
+	}
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy",
@@ -106,6 +218,27 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+
+		if !isValidLoopbackHostHeader(r.Host) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "loopback Host header required"})
+			return
+		}
+		if isMutatingMethod(r.Method) {
+			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+				if !isSameOrigin(origin, r) {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-origin request blocked"})
+					return
+				}
+			}
+			if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross-site request blocked"})
+				return
+			}
+		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -224,6 +357,10 @@ func (s *Server) handleApprovalAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 		return
 	}
+	if !s.allowApprovalRequest(time.Now()) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many approval requests; retry shortly"})
+		return
+	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/approvals/")
 	parts := strings.Split(strings.Trim(rest, "/"), "/")
 	if len(parts) < 2 {
@@ -325,10 +462,26 @@ func (s *Server) handleReportSummary(w http.ResponseWriter, r *http.Request) {
 	since := ParseHumanDuration(r.URL.Query().Get("since"), 24*time.Hour)
 	sum, err := s.eng.Store().ReportSummary(since)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate report summary"})
 		return
 	}
 	writeJSON(w, http.StatusOK, sum)
+}
+
+// sanitizeCSVCell neutralizes spreadsheet formula injection in exported CSV cells.
+func sanitizeCSVCell(cell string) string {
+	if cell == "" {
+		return cell
+	}
+	switch cell[0] {
+	case '=', '+', '@', '\t', '\r':
+		return "'" + cell
+	case '-':
+		if _, err := strconv.ParseFloat(cell, 64); err != nil {
+			return "'" + cell
+		}
+	}
+	return cell
 }
 
 func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
@@ -339,13 +492,29 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 	since := ParseHumanDuration(r.URL.Query().Get("since"), 30*24*time.Hour)
 	data, err := s.eng.Store().ExportCSV(since)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "failed to export report", http.StatusInternalServerError)
+		return
+	}
+	records, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+	if err != nil {
+		http.Error(w, "failed to format report", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="nightwatch-report.csv"`)
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	cw := csv.NewWriter(w)
+	for rowIdx, rec := range records {
+		if rowIdx > 0 {
+			for i, cell := range rec {
+				rec[i] = sanitizeCSVCell(cell)
+			}
+		}
+		if err := cw.Write(rec); err != nil {
+			return
+		}
+	}
+	cw.Flush()
 }
 
 func (s *Server) handleAuditVerify(w http.ResponseWriter, _ *http.Request) {
@@ -355,7 +524,7 @@ func (s *Server) handleAuditVerify(w http.ResponseWriter, _ *http.Request) {
 	}
 	rep, err := s.eng.Store().VerifyChain()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to verify audit chain"})
 		return
 	}
 	writeJSON(w, http.StatusOK, rep)
@@ -369,7 +538,7 @@ func (s *Server) handlePolicyReplay(w http.ResponseWriter, r *http.Request) {
 	since := ParseHumanDuration(r.URL.Query().Get("since"), 24*time.Hour)
 	rows, err := s.eng.Store().ListForReplay(since)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load replay rows"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})

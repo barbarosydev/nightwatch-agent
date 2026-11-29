@@ -67,7 +67,7 @@
           </div>
           <div class="stack-sm">
             <span class="small">Protected services <span class="tiny">always blocked, even if listed under auto</span></span>
-            <div class="chips" id="prot-services"><span class="chip">sshd</span><span class="chip">systemd</span><span class="chip">kernel</span><span class="chip">firewalld</span><span class="chip">auditd</span></div>
+            <div class="chips" id="prot-services"><span class="chip">sshd</span><span class="chip">systemd</span><span class="chip">systemd-journald</span><span class="chip">kernel</span><span class="chip">firewalld</span><span class="chip">auditd</span></div>
             <div class="chip-add"><label class="sr-only" for="prot-services-input">Add a protected service</label><input class="chip-input" id="prot-services-input" type="text" placeholder="Add a service, e.g. postgresql" autocomplete="off" spellcheck="false" maxlength="64"><button class="btn btn-ghost btn-sm" type="button" id="prot-services-add">Add</button></div>
             <span class="tiny chip-err" id="prot-services-err" role="status" hidden></span>
           </div>
@@ -93,7 +93,7 @@ ask:
   quarantine_upload: true
 
 never:
-  services: [sshd, systemd, kernel, firewalld, auditd]
+  services: [sshd, systemd, systemd-journald, kernel, firewalld, auditd]
   mounts:   [/, /boot, /etc, /usr]
 
 escalation:

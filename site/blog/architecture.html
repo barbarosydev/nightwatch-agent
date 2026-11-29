@@ -66,7 +66,7 @@
     <h2>Why it is one small program</h2>
     <p>The first prototype was written in Python, which is great for experiments. But asking every remote machine to set up a Python environment is a support headache. So we rewrote it in Go. That gave us:</p>
     <ul>
-      <li><strong>One file to install.</strong> A single command sets it up on macOS and Linux, on both Intel and ARM machines.</li>
+      <li><strong>One file to install.</strong> A single command sets it up on macOS (Apple Silicon) and Linux (x86-64 and ARM64).</li>
       <li><strong>A database inside.</strong> The full ClickHouse analytics engine is loaded straight into the program. No database server to run or maintain.</li>
       <li><strong>A dashboard inside.</strong> The browser dashboard is built into the program and loads nothing from the internet.</li>
       <li><strong>Instant commands.</strong> Health checks, rule checks and record checks finish in milliseconds.</li>
@@ -101,8 +101,8 @@
       <li><strong>Inference:</strong> Ollama on loopback only (<code class="ic">127.0.0.1:11434</code>), <code class="ic">temperature=0.0</code>, <code class="ic">think=false</code>, proxies and redirects disabled. Non-loopback hosts are rejected at startup.</li>
       <li><strong>Embedded ClickHouse:</strong> <code class="ic">chdb-go/v2</code> loads <code class="ic">libchdb.so</code> via purego (<code class="ic">dlopen</code>), so <code class="ic">CGO_ENABLED=0</code> cross-compiles darwin/arm64, linux/amd64 and linux/arm64 from one workflow.</li>
       <li><strong>Guardrails:</strong> closed 6-tool schema, single call, extra keys and unknown enums rejected, path traversal and shell metacharacters (<code class="ic">; | &amp; $ ` &gt; &lt; ' " \</code>) fail closed to <code class="ic">escalate</code>. Bounded lexical grounding for <code class="ic">service</code>, <code class="ic">mount</code> and <code class="ic">file_id</code>.</li>
-      <li><strong>Policy:</strong> <code class="ic">never.services</code> (sshd, systemd, kernel, firewalld, auditd) and <code class="ic">never.mounts</code> (/, /boot, /etc, /usr) take precedence over <code class="ic">auto</code>; unknown targets fail closed to NEVER.</li>
-      <li><strong>Console:</strong> served via <code class="ic">//go:embed</code>, strict CSP, text-node DOM only, native <code class="ic">&lt;progress&gt;</code> meters so inline styles stay banned.</li>
+      <li><strong>Policy:</strong> <code class="ic">never.services</code> (sshd, systemd, systemd-journald, kernel, firewalld, auditd) and <code class="ic">never.mounts</code> (/, /boot, /etc, /usr) take precedence over <code class="ic">auto</code>; unknown targets fail closed to NEVER. Policy files are opened via <code class="ic">os.OpenRoot</code> and rejected if they exceed 1 MiB.</li>
+      <li><strong>Console:</strong> served via <code class="ic">//go:embed</code>, strict CSP + COOP/CORP/Permissions-Policy headers, loopback <code class="ic">Host</code> validation (DNS-rebinding defense), exact-authority same-origin CSRF checks on mutating routes, <code class="ic">/api/approvals/</code> rate limiting, CSV formula neutralization, text-node DOM only, and native <code class="ic">&lt;progress&gt;</code> meters so inline styles stay banned.</li>
       <li><strong>Lock-safe CLI:</strong> <code class="ic">query</code>, <code class="ic">audit verify</code>, <code class="ic">policy test</code>, <code class="ic">report export</code> and <code class="ic">page</code> commands proxy to the daemon on <code class="ic">127.0.0.1:8000</code> when it holds the chDB lock. SQL is classified with <code class="ic">Session.ClassifyQuery</code> (single statement, read-only), and <code class="ic">url()</code>, <code class="ic">file()</code>, <code class="ic">s3()</code> and <code class="ic">remote()</code> are blocked.</li>
     </ul>
   </details>

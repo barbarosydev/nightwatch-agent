@@ -410,8 +410,14 @@ func computeSimpleHash(parts ...string) string {
 }
 
 func (s *Store) insertJSONRowUnlocked(table string, row any) error {
+	var prefix string
 	switch table {
-	case "triage", "approvals", "outbox":
+	case "triage":
+		prefix = "INSERT INTO triage FORMAT JSONEachRow\n"
+	case "approvals":
+		prefix = "INSERT INTO approvals FORMAT JSONEachRow\n"
+	case "outbox":
+		prefix = "INSERT INTO outbox FORMAT JSONEachRow\n"
 	default:
 		return fmt.Errorf("refusing insert into non-allowlisted table %q", table)
 	}
@@ -422,7 +428,24 @@ func (s *Store) insertJSONRowUnlocked(table string, row any) error {
 	if bytesContainsNewline(payload) {
 		return errors.New("JSONEachRow payload must be single-line")
 	}
-	return s.execUnlocked(fmt.Sprintf("INSERT INTO %s FORMAT JSONEachRow\n%s\n", table, string(payload)))
+	var sb strings.Builder
+	sb.Grow(len(prefix) + len(payload) + 1)
+	sb.WriteString(prefix)
+	sb.Write(payload)
+	sb.WriteByte('\n')
+	return s.execUnlocked(sb.String())
+}
+
+func buildSQL(parts ...string) string {
+	var sb strings.Builder
+	for _, p := range parts {
+		sb.WriteString(p)
+	}
+	return sb.String()
+}
+
+func cutoffMillis(t time.Time) string {
+	return strconv.FormatInt(t.UTC().UnixMilli(), 10)
 }
 
 func bytesContainsNewline(b []byte) bool {
@@ -567,8 +590,8 @@ func (s *Store) RecordOutbox(row OutboxRow) error {
 func (s *Store) OutboxState(since time.Time) ([]OutboxStateRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sinceStr := since.UTC().Format(clickhouseTimeLayout)
-	sql := fmt.Sprintf(`
+	sinceMS := cutoffMillis(since)
+	sql := buildSQL(`
 		SELECT
 			message_id,
 			argMax(incident_id, recorded_at) AS incident_id,
@@ -584,11 +607,11 @@ func (s *Store) OutboxState(since time.Time) ([]OutboxStateRow, error) {
 			toString(maxIf(recorded_at, status = 'sending')) AS attempt_at
 		FROM outbox
 		GROUP BY message_id
-		HAVING min(recorded_at) >= toDateTime64('%s', 3, 'UTC')
-			OR max(recorded_at) >= toDateTime64('%s', 3, 'UTC')
+		HAVING min(recorded_at) >= fromUnixTimestamp64Milli(`, sinceMS, `, 'UTC')
+			OR max(recorded_at) >= fromUnixTimestamp64Milli(`, sinceMS, `, 'UTC')
 			OR status IN ('queued', 'sending')
 		ORDER BY min(recorded_at) ASC
-	`, sinceStr, sinceStr)
+	`)
 
 	raw, err := s.queryUnlocked(sql, "JSONEachRow")
 	if err != nil {
@@ -604,7 +627,7 @@ func (s *Store) RecentTriage(limit int) ([]map[string]any, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sql := fmt.Sprintf(`
+	sql := buildSQL(`
 		WITH recent AS (
 			SELECT
 				toString(ts) AS ts,
@@ -628,7 +651,7 @@ func (s *Store) RecentTriage(limit int) ([]map[string]any, error) {
 				hash
 			FROM triage
 			ORDER BY ts DESC, incident_id DESC
-			LIMIT %d
+			LIMIT `, strconv.Itoa(limit), `
 		)
 		SELECT
 			t.ts AS ts,
@@ -661,7 +684,7 @@ func (s *Store) RecentTriage(limit int) ([]map[string]any, error) {
 			GROUP BY incident_id
 		) AS a ON t.incident_id = a.incident_id
 		ORDER BY t.ts DESC, t.incident_id DESC
-	`, limit)
+	`)
 	raw, err := s.queryUnlocked(sql, "JSONEachRow")
 	if err != nil {
 		return nil, err
@@ -809,13 +832,12 @@ func (s *Store) ExportCSV(since time.Duration) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	where := ""
+	var whereClause string
 	if since > 0 {
-		cutoff := time.Now().UTC().Add(-since).Format(clickhouseTimeLayout)
-		where = fmt.Sprintf("WHERE t.ts >= toDateTime64('%s', 3, 'UTC')", cutoff)
+		whereClause = buildSQL("WHERE t.ts >= fromUnixTimestamp64Milli(", cutoffMillis(time.Now().UTC().Add(-since)), ", 'UTC')")
 	}
 
-	sql := fmt.Sprintf(`
+	sql := buildSQL(`
 		SELECT
 			toString(t.ts) AS ts_utc,
 			t.incident_id AS incident_id,
@@ -834,9 +856,9 @@ func (s *Store) ExportCSV(since time.Duration) ([]byte, error) {
 			t.prev_hash AS prev_hash,
 			t.hash AS hash
 		FROM triage AS t
-		%s
+		`, whereClause, `
 		ORDER BY t.ts ASC, t.incident_id ASC
-	`, where)
+	`)
 
 	raw, err := s.queryUnlocked(sql, "CSVWithNames")
 	if err != nil {
@@ -850,12 +872,11 @@ func (s *Store) ListForReplay(since time.Duration) ([]ReplayRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	where := ""
+	var whereClause string
 	if since > 0 {
-		cutoff := time.Now().UTC().Add(-since).Format(clickhouseTimeLayout)
-		where = fmt.Sprintf("WHERE t.ts >= toDateTime64('%s', 3, 'UTC')", cutoff)
+		whereClause = buildSQL("WHERE t.ts >= fromUnixTimestamp64Milli(", cutoffMillis(time.Now().UTC().Add(-since)), ", 'UTC')")
 	}
-	sql := fmt.Sprintf(`
+	sql := buildSQL(`
 		SELECT
 			t.incident_id AS incident_id,
 			toString(t.ts) AS ts_utc,
@@ -865,9 +886,9 @@ func (s *Store) ListForReplay(since time.Duration) ([]ReplayRow, error) {
 			t.tool AS tool,
 			t.lane AS lane
 		FROM triage AS t
-		%s
+		`, whereClause, `
 		ORDER BY t.ts ASC, t.incident_id ASC
-	`, where)
+	`)
 
 	raw, err := s.queryUnlocked(sql, "JSONEachRow")
 	if err != nil {
@@ -910,40 +931,40 @@ func (s *Store) ReportSummary(since time.Duration) (Summary, error) {
 	if since <= 0 {
 		since = 24 * time.Hour
 	}
-	cutoff := time.Now().UTC().Add(-since).Format(clickhouseTimeLayout)
+	cutoffMS := cutoffMillis(time.Now().UTC().Add(-since))
 
 	s.mu.Lock()
-	kpiRaw, err := s.queryUnlocked(fmt.Sprintf(`
+	kpiRaw, err := s.queryUnlocked(buildSQL(`
 		SELECT
 			count() AS total,
 			countIf(lane = 'AUTO' AND tool != 'escalate') AS auto_handled,
 			countIf(lane = 'ASK') AS asked_human,
 			countIf(lane = 'NEVER' OR tool = 'escalate') AS escalated
 		FROM triage
-		WHERE ts >= toDateTime64('%s', 3, 'UTC')
-	`, cutoff), "JSONEachRow")
+		WHERE ts >= fromUnixTimestamp64Milli(`, cutoffMS, `, 'UTC')
+	`), "JSONEachRow")
 	if err != nil {
 		s.mu.Unlock()
 		return Summary{}, err
 	}
 
-	toolRaw, err := s.queryUnlocked(fmt.Sprintf(`
+	toolRaw, err := s.queryUnlocked(buildSQL(`
 		SELECT tool, count() AS n
 		FROM triage
-		WHERE ts >= toDateTime64('%s', 3, 'UTC')
+		WHERE ts >= fromUnixTimestamp64Milli(`, cutoffMS, `, 'UTC')
 		GROUP BY tool
 		ORDER BY n DESC, tool ASC
-	`, cutoff), "JSONEachRow")
+	`), "JSONEachRow")
 	if err != nil {
 		s.mu.Unlock()
 		return Summary{}, err
 	}
 
-	piiRaw, err := s.queryUnlocked(fmt.Sprintf(`
+	piiRaw, err := s.queryUnlocked(buildSQL(`
 		SELECT sumMap(pii_counts) AS totals
 		FROM triage
-		WHERE ts >= toDateTime64('%s', 3, 'UTC')
-	`, cutoff), "JSONEachRow")
+		WHERE ts >= fromUnixTimestamp64Milli(`, cutoffMS, `, 'UTC')
+	`), "JSONEachRow")
 	s.mu.Unlock()
 	if err != nil {
 		return Summary{}, err

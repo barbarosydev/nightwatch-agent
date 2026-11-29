@@ -39,6 +39,7 @@ tasks:
           golangci-lint run ./...
         fi
       - gitleaks detect --no-banner --redact --source . --no-git --config .gitleaks.toml
+      - bash scripts/aikido-secrets-hook.sh
 
   test:
     desc: Run Go unit and integration tests (uses local libchdb.so when present)
