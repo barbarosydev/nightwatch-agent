@@ -87,8 +87,32 @@ chmod 755 "\$HOME_DIR/bin/nightwatch" "\$HOME_DIR/lib/libchdb.so"
 if command -v codesign >/dev/null 2>&1; then
   codesign -f -s - "\$HOME_DIR/lib/libchdb.so" >/dev/null 2>&1 || true
 fi
-if [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
-  ln -sf "\$HOME_DIR/bin/nightwatch" /usr/local/bin/nightwatch
+LINKED=""
+case ":\${PATH:-}:" in
+  *":\$HOME_DIR/bin:"*)
+    LINKED="\$HOME_DIR/bin/nightwatch"
+    echo "ok  \$HOME_DIR/bin is already on PATH"
+    ;;
+esac
+if [ -z "\$LINKED" ]; then
+  for cand in /opt/homebrew/bin /usr/local/bin "\$HOME/.local/bin" "\$HOME/bin"; do
+    case ":\${PATH:-}:" in
+      *":\$cand:"*)
+        if [ ! -d "\$cand" ] && [ "\$cand" = "\$HOME/.local/bin" ]; then
+          mkdir -p "\$cand" 2>/dev/null || true
+        fi
+        if [ -d "\$cand" ] && [ -w "\$cand" ]; then
+          ln -sf "\$HOME_DIR/bin/nightwatch" "\$cand/nightwatch"
+          LINKED="\$cand/nightwatch"
+          echo "ok  linked \$LINKED -> \$HOME_DIR/bin/nightwatch"
+          break
+        fi
+        ;;
+    esac
+  done
+fi
+if [ -z "\$LINKED" ]; then
+  echo "note add to your shell profile: export PATH=\"\$HOME_DIR/bin:\\\$PATH\""
 fi
 if command -v ollama >/dev/null 2>&1; then
   echo "Importing $tag into local Ollama ..."

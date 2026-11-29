@@ -60,6 +60,9 @@ func ResolveLibChdbPath() string {
 
 	candidates := make([]string, 0, 8)
 	if exe, err := os.Executable(); err == nil {
+		if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+			exe = resolved
+		}
 		exeDir := filepath.Dir(exe)
 		candidates = append(candidates,
 			filepath.Join(exeDir, "..", "lib", "libchdb.so"),
