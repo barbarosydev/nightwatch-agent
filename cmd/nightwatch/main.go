@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -52,6 +53,8 @@ func run(args []string) int {
 		return 0
 	case "doctor":
 		return cmdDoctor(args[1:])
+	case "models":
+		return cmdModels(args[1:])
 	case "run":
 		return cmdRun(args[1:])
 	case "triage":
@@ -80,6 +83,7 @@ Usage:
 
 Commands:
   doctor                                   Check Ollama, model, ClickHouse DB, policy, and paging
+  models [--json]                          List published Hugging Face specialists and local Ollama status
   run --simulator                          Watch built-in station simulator + serve http://127.0.0.1:8000
   run --source <file|-> --station <name>   Follow a real log file (or stdin) + serve console
   triage <file|->                          Decide on a single log window and print the result
@@ -109,26 +113,34 @@ func cmdDoctor(args []string) int {
 	host := config.OllamaHost()
 	client, err := ollama.NewClient(host, "")
 	if err != nil {
-		fmt.Printf("err  ollama      %v\n", err)
+		fmt.Printf("err  ollama      invalid OLLAMA_HOST (must be loopback http://127.0.0.1:11434)\n")
 		okAll = false
 	} else {
+		safeHost := client.BaseURL()
 		catalog, lerr := client.ListModels(context.Background())
 		if lerr != nil {
-			fmt.Printf("err  ollama      unreachable at %s (%v)\n", host, lerr)
+			fmt.Printf("err  ollama      unreachable at %s (%v)\n", safeHost, lerr)
 			okAll = false
 		} else {
-			fmt.Printf("ok   ollama      %s\n", strings.TrimPrefix(strings.TrimPrefix(host, "http://"), "https://"))
+			fmt.Printf("ok   ollama      %s\n", strings.TrimPrefix(strings.TrimPrefix(safeHost, "http://"), "https://"))
 			if *modelOverride != "" {
 				if info, ok := ollama.MatchTag(catalog, *modelOverride); ok {
 					fmt.Printf("ok   model       %s (%s)\n", info.Name, formatBytes(info.Size))
 				} else {
 					fmt.Printf("err  model       %q not installed in Ollama\n", *modelOverride)
+					if tier, ok := models.TierForTag(*modelOverride); ok {
+						fmt.Printf("                 install: curl -fsSL %s | sh -s -- --model-only --model %s\n", models.InstallerScriptURL, tier.Tier)
+					} else {
+						fmt.Printf("                 run 'nightwatch models' or visit %s\n", models.HFModelRepoURL)
+					}
 					okAll = false
 				}
 			} else if info, ok := ollama.PickSpecialist(catalog); ok {
 				fmt.Printf("ok   model       %s (%s)\n", info.Name, formatBytes(info.Size))
 			} else {
-				fmt.Printf("err  model       no Nightwatch specialist installed (run install.sh)\n")
+				fmt.Printf("err  model       no Nightwatch specialist installed\n")
+				fmt.Printf("                 auto-install: curl -fsSL %s | sh -s -- --model-only\n", models.InstallerScriptURL)
+				fmt.Printf("                 weights:      %s (run 'nightwatch models' for all tiers)\n", models.HFModelRepoURL)
 				okAll = false
 			}
 		}
@@ -182,6 +194,142 @@ func cmdDoctor(args []string) int {
 	if !okAll {
 		return 1
 	}
+	return 0
+}
+
+func sanitizeOllamaHostForDisplay(raw string) string {
+	if safe, err := ollama.AssertLoopbackURL(raw); err == nil {
+		return safe
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "[invalid OLLAMA_HOST]"
+	}
+	// Strip userinfo, query, and fragment so credentials can never be echoed.
+	return u.Scheme + "://" + u.Host
+}
+
+func matchTierInCatalog(catalog map[string]ollama.ModelInfo, tier models.SpecialistTier) (ollama.ModelInfo, bool) {
+	if catalog == nil {
+		return ollama.ModelInfo{}, false
+	}
+	candidates := make([]string, 0, len(models.SpecialistPreference)+2)
+	candidates = append(candidates, tier.Tag, tier.AltTag)
+	for _, pref := range models.SpecialistPreference {
+		if pref != tier.Tag && pref != tier.AltTag && strings.HasPrefix(pref, tier.Tag+"-") {
+			candidates = append(candidates, pref)
+		}
+	}
+	for _, tag := range candidates {
+		if info, ok := ollama.MatchTag(catalog, tag); ok {
+			return info, true
+		}
+	}
+	return ollama.ModelInfo{}, false
+}
+
+func cmdModels(args []string) int {
+	fs := flag.NewFlagSet("models", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "Emit JSON model catalog and local installation status")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	rawHost := config.OllamaHost()
+	displayHost := sanitizeOllamaHostForDisplay(rawHost)
+	var (
+		catalog   map[string]ollama.ModelInfo
+		activeTag string
+		ollamaErr string
+	)
+	if cli, err := ollama.NewClient(rawHost, ""); err != nil {
+		ollamaErr = "invalid OLLAMA_HOST: only loopback http(s)://127.0.0.1 or localhost is allowed"
+	} else {
+		displayHost = cli.BaseURL()
+		if cat, lerr := cli.ListModels(context.Background()); lerr != nil {
+			ollamaErr = lerr.Error()
+		} else {
+			catalog = cat
+			if info, ok := ollama.PickSpecialist(cat); ok {
+				activeTag = info.Name
+			}
+		}
+	}
+
+	type tierStatus struct {
+		models.SpecialistTier
+		Installed    bool   `json:"installed"`
+		Active       bool   `json:"active"`
+		InstalledTag string `json:"installed_tag,omitempty"`
+		InstallCmd   string `json:"install_cmd"`
+		WeightsURL   string `json:"weights_url"`
+		ModelfileURL string `json:"modelfile_url"`
+	}
+
+	items := make([]tierStatus, 0, len(models.PublishedTiers))
+	anyInstalled := activeTag != ""
+	for _, t := range models.PublishedTiers {
+		item := tierStatus{
+			SpecialistTier: t,
+			InstallCmd:     fmt.Sprintf("curl -fsSL %s | sh -s -- --model-only --model %s", models.InstallerScriptURL, t.Tier),
+			WeightsURL:     models.HFModelRepoURL + "/resolve/main/" + t.GGUFFile,
+			ModelfileURL:   models.HFModelRepoURL + "/resolve/main/modelfiles/" + t.Modelfile,
+		}
+		if info, ok := matchTierInCatalog(catalog, t); ok {
+			item.Installed = true
+			item.InstalledTag = info.Name
+			anyInstalled = true
+			if activeTag != "" && item.InstalledTag == activeTag {
+				item.Active = true
+			}
+		}
+		items = append(items, item)
+	}
+
+	if *asJSON {
+		out := map[string]any{
+			"huggingface_repo": models.HFModelRepoURL,
+			"installer_url":    models.InstallerScriptURL,
+			"ollama_host":      displayHost,
+			"ollama_reachable": ollamaErr == "",
+			"ollama_error":     ollamaErr,
+			"active_model":     activeTag,
+			"models":           items,
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(out)
+		return 0
+	}
+
+	fmt.Printf("Nightwatch Round 3 Specialists (Hugging Face: %s)\n\n", models.HFModelRepoURL)
+	fmt.Printf("%-9s %-24s %-7s %-8s %-7s %-7s %s\n", "TIER", "OLLAMA TAG", "QUANT", "SIZE", "SCORE", "P50", "STATUS")
+	fmt.Printf("%-9s %-24s %-7s %-8s %-7s %-7s %s\n", "---------", "------------------------", "-------", "--------", "-------", "-------", "----------------")
+	for _, it := range items {
+		status := "not installed"
+		if ollamaErr != "" {
+			status = "ollama offline"
+		} else if it.Active {
+			status = "active (" + it.InstalledTag + ")"
+		} else if it.Installed {
+			status = "installed (" + it.InstalledTag + ")"
+		}
+		fmt.Printf("%-9s %-24s %-7s %-8s %-7s %4d ms %s\n",
+			it.Tier, it.Tag, it.Quant, it.SizeLabel, it.HeldOutScore, it.MedianMS, status)
+	}
+
+	fmt.Println()
+	if ollamaErr != "" {
+		fmt.Printf("Ollama not reachable at %s (%s).\n", displayHost, ollamaErr)
+		fmt.Println("Start Ollama ('ollama serve' or open the Ollama app), then install a specialist:")
+	} else if !anyInstalled {
+		fmt.Println("No specialist model installed yet. Install automatically for your RAM:")
+	} else {
+		fmt.Println("Add or switch tiers anytime (downloads from Hugging Face with SHA-256 verification):")
+	}
+	fmt.Printf("  curl -fsSL %s | sh -s -- --model-only\n", models.InstallerScriptURL)
+	fmt.Printf("  curl -fsSL %s | sh -s -- --model-only --model balanced\n", models.InstallerScriptURL)
+	fmt.Printf("  curl -fsSL %s | sh -s -- --model-only --model all\n", models.InstallerScriptURL)
 	return 0
 }
 
@@ -848,11 +996,14 @@ func resolveOllamaPredictor(ctx context.Context, modelOverride string) (*ollama.
 		if info, ok := ollama.MatchTag(catalog, modelOverride); ok {
 			return cli.WithModel(info.Name), nil
 		}
-		return nil, fmt.Errorf("model %q not installed in local Ollama", modelOverride)
+		if tier, ok := models.TierForTag(modelOverride); ok {
+			return nil, fmt.Errorf("model %q not installed in local Ollama (install: curl -fsSL %s | sh -s -- --model-only --model %s)", modelOverride, models.InstallerScriptURL, tier.Tier)
+		}
+		return nil, fmt.Errorf("model %q not installed in local Ollama (run 'nightwatch models' to see available tiers)", modelOverride)
 	}
 	info, ok := ollama.PickSpecialist(catalog)
 	if !ok {
-		return nil, errors.New("no Nightwatch specialist model found in local Ollama (run install.sh)")
+		return nil, fmt.Errorf("no Nightwatch specialist model found in local Ollama (install: curl -fsSL %s | sh -s -- --model-only ; weights: %s)", models.InstallerScriptURL, models.HFModelRepoURL)
 	}
 	return cli.WithModel(info.Name), nil
 }

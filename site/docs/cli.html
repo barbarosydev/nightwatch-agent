@@ -43,6 +43,7 @@
       <thead><tr><th>Command / flag</th><th>What it does</th></tr></thead>
       <tbody>
         <tr><td><code class="ic">nightwatch doctor [--model &lt;tag&gt;]</code></td><td>Checks Ollama, the specialist model, embedded ClickHouse, the policy file, and Vonage paging.</td></tr>
+        <tr><td><code class="ic">nightwatch models [--json]</code></td><td>Lists all four published Hugging Face specialists, shows which are installed locally in Ollama, and prints exact install commands.</td></tr>
         <tr><td><code class="ic">nightwatch run --simulator</code></td><td>Watches the built-in calm station simulator and serves <code class="ic">http://127.0.0.1:8000</code>.</td></tr>
         <tr><td><code class="ic">nightwatch run --source &lt;file|-&gt; --station &lt;name&gt;</code></td><td>Follows a real log file, or reads stdin (<code class="ic">--source -</code>) so you can pipe <code class="ic">journalctl -f</code>.</td></tr>
         <tr><td><code class="ic">--interval 60s</code></td><td>Simulator auto-fault cadence (default <code class="ic">60s</code>; pass <code class="ic">0</code> for manual console triggers only).</td></tr>
@@ -108,7 +109,7 @@
         <tr><td><code class="ic">NIGHTWATCH_ONCALL_NUMBER</code></td><td>On-call phone in E.164 format (masked in output, never stored in audit rows).</td></tr>
         <tr><td><code class="ic">VONAGE_APPLICATION_ID</code>, <code class="ic">VONAGE_PRIVATE_KEY</code>, <code class="ic">VONAGE_VOICE_FROM</code></td><td>Optional: enable Vonage Voice API TTS calls for unacknowledged BLOCK/CRITICAL pages.</td></tr>
         <tr><td><code class="ic">NIGHTWATCH_VONAGE=0</code></td><td>Force paging off even when Vonage credentials are exported.</td></tr>
-        <tr><td><code class="ic">NIGHTWATCH_MODEL</code>, <code class="ic">NIGHTWATCH_MODEL_DIR</code>, <code class="ic">NIGHTWATCH_NO_PATH_LINK=1</code></td><td>Installer overrides: pin tier (<code class="ic">default|balanced|small|tiny</code>), use local GGUF folder, or skip PATH symlinking.</td></tr>
+        <tr><td><code class="ic">NIGHTWATCH_MODEL</code>, <code class="ic">NIGHTWATCH_MODEL_DIR</code>, <code class="ic">NIGHTWATCH_MODEL_BASE_URL</code>, <code class="ic">NIGHTWATCH_NO_PATH_LINK=1</code></td><td>Installer overrides: pin tier (<code class="ic">default|balanced|small|tiny|all</code>), use local GGUF folder, override the Hugging Face mirror URL, or skip PATH symlinking.</td></tr>
       </tbody>
     </table></div>
   </section>

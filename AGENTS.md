@@ -4,7 +4,7 @@ Offline local AI on-call agent for edge fleets, written in **Go** with embedded 
 
 ## Architecture
 
-- **Single-turn local inference (`internal/ollama`):** Loopback-only (`127.0.0.1:11434`, `temperature=0.0`, `think=false`, no proxies/redirects). Auto-detects clean `nightwatch-*` tags and local Round 3 `-r3-*` tags (`gemma4-e2b`, `qwen35-2b`, `qwen35-0.8b`, `qwen3-0.6b`).
+- **Single-turn local inference (`internal/ollama`, `internal/models`):** Loopback-only (`127.0.0.1:11434`, `temperature=0.0`, `think=false`, no proxies/redirects). Auto-detects clean `nightwatch-*` tags and local Round 3 `-r3-*` tags (`gemma4-e2b`, `qwen35-2b`, `qwen35-0.8b`, `qwen3-0.6b`). `nightwatch models` lists the 4 published Round 3 specialists hosted on Hugging Face (`barbarosydev/nightwatch-r3-gguf`) alongside local Ollama install status; `install.sh` fetches weights with pinned SHA-256 verification and supports `--model-only` and `--model all`.
 - **Deterministic zero-trust guardrails (`internal/guardrails`):** Exact 6-tool schema validation, single-call enforcement, bounded lexical grounding against the log window, and shell metacharacter blocking. Any error fails closed to `escalate(...)` with zero retries.
 - **Declarative YAML policy (`internal/policy`):** Re-read on every decision from `~/.nightwatch/policy.yaml` (`auto` / `ask` / `never` / `escalation`). `never` always wins; unknown targets fail closed to `NEVER`. All remediation actions are strictly **simulated**.
 - **Zero raw log egress (`internal/redaction`):** Linear-time RE2 scrubbing of tokens, emails, VINs, IPv4/IPv6, usernames, and phone numbers. Raw log text never leaves the host or enters ClickHouse.

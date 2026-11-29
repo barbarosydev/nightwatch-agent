@@ -44,9 +44,9 @@
 
   <section id="install">
     <h2><span class="n">1</span>Install Nightwatch</h2>
-    <p>The installer installs <code class="ic">nightwatch</code> and the embedded ClickHouse library into <code class="ic">~/.nightwatch</code>, symlinks <code class="ic">nightwatch</code> onto your <code class="ic">PATH</code> (<code class="ic">/opt/homebrew/bin</code>, <code class="ic">/usr/local/bin</code>, or <code class="ic">~/.local/bin</code>), and registers the specialist model that fits your RAM.</p>
+    <p>The installer installs <code class="ic">nightwatch</code> and the embedded ClickHouse library into <code class="ic">~/.nightwatch</code>, symlinks <code class="ic">nightwatch</code> onto your <code class="ic">PATH</code> (<code class="ic">/opt/homebrew/bin</code>, <code class="ic">/usr/local/bin</code>, or <code class="ic">~/.local/bin</code>), and downloads &amp; SHA-256-verifies the specialist model that fits your RAM from <a href="https://huggingface.co/barbarosydev/nightwatch-r3-gguf">Hugging Face</a>.</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-install">Copy</button></div><pre class="code" id="c-install">curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh</pre></div>
-    <p>Want a smaller model tier (<code class="ic">balanced</code>, <code class="ic">small</code>, or <code class="ic">tiny</code>) or an offline local install? See <a href="models.html">Models</a>.</p>
+    <p>Want a smaller model tier (<code class="ic">balanced</code>, <code class="ic">small</code>, <code class="ic">tiny</code>, or <code class="ic">all</code>), model-only setup (<code class="ic">--model-only</code>), or an offline local install? See <a href="models.html">Models</a>.</p>
   </section>
 
   <section id="doctor">
