@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightwatch · Local Console</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span class="brand-name">Nightwatch</span>
+      <span class="badge-local">127.0.0.1 · offline</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Console views">
+      <button class="tab" type="button" role="tab" data-tab="live" aria-selected="true">Live</button>
+      <button class="tab" type="button" role="tab" data-tab="approvals" aria-selected="false">Approvals <span class="tab-count" id="approvals-badge" hidden>0</span></button>
+      <button class="tab" type="button" role="tab" data-tab="reports" aria-selected="false">Reports</button>
+      <button class="tab" type="button" role="tab" data-tab="sql" aria-selected="false">SQL</button>
+    </nav>
+    <div class="status-meta">
+      <span class="live-dot"><span class="dot"></span><span id="meta-status">watching</span></span>
+      <span class="mono tiny" id="meta-model">loading model…</span>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <!-- VIEW 1: LIVE -->
+  <section class="view" id="view-live" role="tabpanel">
+    <div class="sim-bar" id="sim-bar" hidden>
+      <span class="tiny mono">INJECT FAULT:</span>
+      <div class="sim-btns" id="sim-btns"></div>
+    </div>
+
+    <div class="live-grid">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Station log stream</span>
+          <span class="card-meta">raw · stays on this machine</span>
+        </div>
+        <div class="log-pane" id="live-logs"></div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Latest decision</span>
+            <span class="card-meta" id="dec-meta">waiting for first burst…</span>
+          </div>
+          <div class="card-body" id="dec-detail">
+            <p class="muted small">Nightwatch is tailing station traffic. Decisions appear here automatically when the tripwire fires.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Recent decisions</span>
+            <span class="card-meta" id="dec-count">0 recorded</span>
+          </div>
+          <div class="decision-list" id="dec-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: APPROVALS & ALERTS -->
+  <section class="view" id="view-approvals" role="tabpanel" hidden>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Pending ASK approvals</span>
+          <span class="card-meta">Verify v2 2FA or audited local fallback</span>
+        </div>
+        <div class="card-body stack" id="approvals-list">
+          <p class="muted small">No actions waiting for approval.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Unacknowledged BLOCK / CRITICAL alerts</span>
+          <span class="card-meta">Ack cancels pending voice call</span>
+        </div>
+        <div class="card-body stack" id="alerts-list">
+          <p class="muted small">No active voice escalation timers.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mt-16">
+      <div class="card-head">
+        <span class="card-title">Outbound SMS &amp; Voice outbox</span>
+        <div class="row">
+          <span class="card-meta" id="outbox-stats">0 queued · 0 sent</span>
+          <button class="btn btn-sm btn-ghost" type="button" id="btn-flush">Flush now</button>
+        </div>
+      </div>
+      <div class="card-body" id="outbox-table">
+        <p class="muted small">No outbound pages queued.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: REPORTS -->
+  <section class="view" id="view-reports" role="tabpanel" hidden>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Morning summary · last 24 hours</span>
+        <div class="row">
+          <button class="btn btn-sm btn-ghost" type="button" id="btn-refresh-report">Refresh</button>
+          <a class="btn btn-sm btn-primary" href="/api/report/export?since=30d" download="nightwatch-report.csv">Export CSV</a>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><span>Incidents</span><strong id="kpi-total">0</strong></div>
+        <div class="kpi"><span>Handled automatically</span><strong class="auto" id="kpi-auto">0</strong></div>
+        <div class="kpi"><span>Asked a human</span><strong class="ask" id="kpi-ask">0</strong></div>
+        <div class="kpi"><span>Escalated</span><strong class="never" id="kpi-esc">0</strong></div>
+      </div>
+      <div class="report-body">
+        <div class="stack">
+          <span class="card-title">Decisions by action</span>
+          <div id="report-bars" class="stack-sm"></div>
+          <div class="verified" id="report-chain">Audit chain verified · 0 of 0 records</div>
+        </div>
+        <div class="stack">
+          <span class="card-title">Redacted PII kept on-device</span>
+          <div id="report-pii" class="pii-grid"></div>
+          <p class="small muted">Raw log text is never stored in ClickHouse or included in CSV exports.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: SQL -->
+  <section class="view" id="view-sql" role="tabpanel" hidden>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Embedded ClickHouse · Read-Only SQL</span>
+        <span class="card-meta" id="sql-meta">SELECT / SHOW / DESCRIBE only</span>
+      </div>
+      <div class="card-body stack">
+        <div class="row" id="sql-presets"></div>
+        <textarea class="sql-input" id="sql-input" rows="4" spellcheck="false" aria-label="Read-only SQL query">SELECT tool, lane, count() AS n, countIf(paged) AS pages FROM triage WHERE ts > now() - INTERVAL 1 DAY GROUP BY tool, lane ORDER BY n DESC</textarea>
+        <div class="row">
+          <button class="btn btn-primary btn-sm" type="button" id="btn-run-sql">Run query</button>
+          <span class="small muted" id="sql-status"></span>
+        </div>
+        <div class="table-wrap" id="sql-results"></div>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

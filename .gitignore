@@ -1,0 +1,12 @@
+bin/
+dist/
+.nightwatch/
+*.gguf
+*.dylib
+*.so
+*.pem
+*.key
+.env
+.env.*
+.DS_Store
+coverage.out

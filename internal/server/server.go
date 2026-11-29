@@ -1,0 +1,424 @@
+package server
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/barbarosydev/nightwatch-agent/internal/audit"
+	"github.com/barbarosydev/nightwatch-agent/internal/engine"
+	"github.com/barbarosydev/nightwatch-agent/internal/simulator"
+	"github.com/barbarosydev/nightwatch-agent/internal/vonage"
+)
+
+//go:embed web/*
+var webFS embed.FS
+
+// SQLPreset describes a read-only SQL query shortcut in the SQL console tab.
+type SQLPreset struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	SQL   string `json:"sql"`
+}
+
+var sqlPresets = []SQLPreset{
+	{
+		ID:    "last24h",
+		Title: "Decisions by tool (24h)",
+		SQL:   "SELECT tool, lane, count() AS n, countIf(paged) AS pages, round(quantile(0.5)(latency_ms), 1) AS p50_ms FROM triage WHERE ts > now() - INTERVAL 1 DAY GROUP BY tool, lane ORDER BY n DESC",
+	},
+	{
+		ID:    "rollups",
+		Title: "Hourly rollup MV (90d TTL)",
+		SQL:   "SELECT toString(hour_bucket) AS hour, station, tool, countMerge(events_state) AS events, sumMerge(paged_state) AS pages FROM triage_rollups_hourly GROUP BY hour, station, tool ORDER BY hour DESC LIMIT 24",
+	},
+	{
+		ID:    "pii",
+		Title: "Redacted PII categories",
+		SQL:   "SELECT k AS category, sum(v) AS redacted_count FROM triage ARRAY JOIN mapKeys(pii_counts) AS k, mapValues(pii_counts) AS v GROUP BY category ORDER BY redacted_count DESC",
+	},
+	{
+		ID:    "recent",
+		Title: "Recent audit records",
+		SQL:   "SELECT toString(ts) AS ts, incident_id, station, tool, lane, paged, latency_ms, substring(hash, 1, 12) AS hash_prefix FROM triage ORDER BY ts DESC LIMIT 20",
+	},
+	{
+		ID:    "outbox",
+		Title: "Outbound SMS & Voice SLA",
+		SQL:   "SELECT channel, status, count() AS n FROM (SELECT message_id, argMax(channel, recorded_at) AS channel, argMax(status, recorded_at) AS status FROM outbox GROUP BY message_id) GROUP BY channel, status ORDER BY n DESC",
+	},
+}
+
+// Server serves the zero-CDN strict-CSP local console and loopback CLI proxy API.
+type Server struct {
+	eng  *engine.Engine
+	mux  *http.ServeMux
+	addr string
+}
+
+// New constructs the embedded HTTP server bound to loopback (default 127.0.0.1:8000).
+func New(addr string, eng *engine.Engine) *Server {
+	s := &Server{
+		eng:  eng,
+		mux:  http.NewServeMux(),
+		addr: addr,
+	}
+	s.routes()
+	return s
+}
+
+// Handler returns the root http.Handler wrapped with strict security headers.
+func (s *Server) Handler() http.Handler {
+	return securityHeaders(s.mux)
+}
+
+// ListenAndServe starts the local HTTP server and shuts it down cleanly when ctx cancels.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              s.addr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shCtx)
+	}()
+	err := srv.ListenAndServe()
+	if err == http.ErrServerClosed {
+		return nil
+	}
+	return err
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) routes() {
+	sub, err := fs.Sub(webFS, "web")
+	if err != nil {
+		panic(err)
+	}
+	fileSrv := http.FileServer(http.FS(sub))
+	s.mux.Handle("/", fileSrv)
+
+	s.mux.HandleFunc("/api/health", s.handleHealth)
+	s.mux.HandleFunc("/api/state", s.handleState)
+	s.mux.HandleFunc("/api/events", s.handleEvents)
+	s.mux.HandleFunc("/api/simulate", s.handleSimulate)
+	s.mux.HandleFunc("/api/simulate/pause", s.handleSimulatePause)
+	s.mux.HandleFunc("/api/approvals/", s.handleApprovalAction)
+	s.mux.HandleFunc("/api/page/ack", s.handlePageAck)
+	s.mux.HandleFunc("/api/outbox", s.handleOutbox)
+	s.mux.HandleFunc("/api/outbox/flush", s.handleOutboxFlush)
+	s.mux.HandleFunc("/api/reports/summary", s.handleReportSummary)
+	s.mux.HandleFunc("/api/report/export", s.handleReportExport)
+	s.mux.HandleFunc("/api/audit/verify", s.handleAuditVerify)
+	s.mux.HandleFunc("/api/policy/replay", s.handlePolicyReplay)
+	s.mux.HandleFunc("/api/sql/presets", s.handleSQLPresets)
+	s.mux.HandleFunc("/api/query", s.handleQuery)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
+	snap := s.eng.LiveSnapshot()
+	snap["scenarios"] = simulator.Scenarios
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	ch := s.eng.Subscribe()
+	defer s.eng.Unsubscribe(ch)
+
+	_, _ = fmt.Fprintf(w, "event: ready\ndata: ok\n\n")
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev := <-ch:
+			_, _ = fmt.Fprintf(w, "event: update\ndata: %s\n\n", ev)
+			flusher.Flush()
+		case <-heartbeat.C:
+			_, _ = fmt.Fprintf(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	var body struct {
+		Scenario string `json:"scenario"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if body.Scenario == "" {
+		body.Scenario = "random"
+	}
+	if !s.eng.TriggerScenario(body.Scenario) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "simulator is not active in --source mode"})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "triggered", "scenario": body.Scenario})
+}
+
+func (s *Server) handleSimulatePause(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	var body struct {
+		Paused bool `json:"paused"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	s.eng.SetSimulatorPaused(body.Paused)
+	writeJSON(w, http.StatusOK, map[string]bool{"paused": body.Paused})
+}
+
+func (s *Server) handleApprovalAction(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/approvals/")
+	parts := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(parts) < 2 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected /api/approvals/{id}/{step-up|voice|decide}"})
+		return
+	}
+	incID, action := parts[0], parts[1]
+
+	switch action {
+	case "step-up":
+		pa, err := s.eng.StartApprovalStepUp(r.Context(), incID)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, pa)
+
+	case "voice":
+		if err := s.eng.TriggerApprovalVoiceFallback(r.Context(), incID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "voice_triggered"})
+
+	case "decide":
+		var req struct {
+			Action string `json:"action"`
+			Code   string `json:"code"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			return
+		}
+		pa, err := s.eng.DecideApproval(r.Context(), incID, req.Action, req.Code)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, pa)
+
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown approval action"})
+	}
+}
+
+func (s *Server) handlePageAck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	var req struct {
+		Ref     string `json:"ref"`
+		Channel string `json:"channel"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	if s.eng.Outbox() == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no active outbox"})
+		return
+	}
+	if req.Channel == "" {
+		req.Channel = "local_console"
+	}
+	incID, ok := s.eng.Outbox().Ack(req.Ref, req.Channel)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": fmt.Sprintf("no pending alert matching %q", req.Ref)})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "acked", "incident_id": incID})
+}
+
+func (s *Server) handleOutbox(w http.ResponseWriter, _ *http.Request) {
+	if s.eng.Outbox() == nil {
+		writeJSON(w, http.StatusOK, vonage.OutboxSnapshot{Messages: []vonage.OutboundMessage{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.eng.Outbox().Snapshot(25))
+}
+
+func (s *Server) handleOutboxFlush(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	sent := 0
+	if s.eng.Outbox() != nil {
+		sent = s.eng.Outbox().Flush(r.Context(), true)
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"sent": sent})
+}
+
+func (s *Server) handleReportSummary(w http.ResponseWriter, r *http.Request) {
+	if s.eng.Store() == nil {
+		writeJSON(w, http.StatusOK, audit.Summary{ByTool: []audit.ToolCount{}, PIITotals: map[string]uint64{}})
+		return
+	}
+	since := ParseHumanDuration(r.URL.Query().Get("since"), 24*time.Hour)
+	sum, err := s.eng.Store().ReportSummary(since)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, sum)
+}
+
+func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
+	if s.eng.Store() == nil {
+		http.Error(w, "audit store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	since := ParseHumanDuration(r.URL.Query().Get("since"), 30*24*time.Hour)
+	data, err := s.eng.Store().ExportCSV(since)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="nightwatch-report.csv"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleAuditVerify(w http.ResponseWriter, _ *http.Request) {
+	if s.eng.Store() == nil {
+		writeJSON(w, http.StatusOK, audit.ChainReport{OK: true})
+		return
+	}
+	rep, err := s.eng.Store().VerifyChain()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
+func (s *Server) handlePolicyReplay(w http.ResponseWriter, r *http.Request) {
+	if s.eng.Store() == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []audit.ReplayRow{}})
+		return
+	}
+	since := ParseHumanDuration(r.URL.Query().Get("since"), 24*time.Hour)
+	rows, err := s.eng.Store().ListForReplay(since)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+}
+
+func (s *Server) handleSQLPresets(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"presets": sqlPresets})
+}
+
+func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
+		return
+	}
+	if s.eng.Store() == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "audit store unavailable"})
+		return
+	}
+	var req struct {
+		SQL string `json:"sql"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	rows, elapsed, err := s.eng.Store().ReadOnlyQuery(req.SQL)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "elapsed_ms": elapsed})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rows":       rows,
+		"elapsed_ms": elapsed,
+	})
+}
+
+// ParseHumanDuration parses Go durations plus day shorthand like "24h", "7d", "30d".
+func ParseHumanDuration(raw string, fallback time.Duration) time.Duration {
+	s := strings.TrimSpace(strings.ToLower(raw))
+	if s == "" {
+		return fallback
+	}
+	if strings.HasSuffix(s, "d") {
+		if n, err := strconv.Atoi(strings.TrimSuffix(s, "d")); err == nil && n > 0 {
+			return time.Duration(n) * 24 * time.Hour
+		}
+	}
+	if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return d
+	}
+	return fallback
+}

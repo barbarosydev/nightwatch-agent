@@ -1,0 +1,15 @@
+title = "Nightwatch Agent gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures using RFC 2606 / placeholder tokens"
+paths = [
+  '''_test\.go$''',
+]
+regexes = [
+  '''sk-example[0-9a-zA-Z]+''',
+  '''WBA3A5G59DNP26082''',
+  '''WVWZZZ1KZAW000[0-9]{3}''',
+]

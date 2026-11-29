@@ -1,0 +1,45 @@
+# Nightwatch Agent
+
+Offline local AI on-call agent for edge fleets, written in **Go** with embedded **ClickHouse (`chdb-go/v2`)**, local **Ollama** specialists, deterministic guardrails, PII redaction, and optional **Vonage** SMS / Verify v2 2FA / Voice escalation.
+
+## Architecture
+
+- **Single-turn local inference (`internal/ollama`):** Loopback-only (`127.0.0.1:11434`, `temperature=0.0`, `think=false`, no proxies/redirects). Auto-detects clean `nightwatch-*` tags and local Round 3 `-r3-*` tags (`gemma4-e2b`, `qwen35-2b`, `qwen35-0.8b`, `qwen3-0.6b`).
+- **Deterministic zero-trust guardrails (`internal/guardrails`):** Exact 6-tool schema validation, single-call enforcement, bounded lexical grounding against the log window, and shell metacharacter blocking. Any error fails closed to `escalate(...)` with zero retries.
+- **Declarative YAML policy (`internal/policy`):** Re-read on every decision from `~/.nightwatch/policy.yaml` (`auto` / `ask` / `never` / `escalation`). `never` always wins; unknown targets fail closed to `NEVER`. All remediation actions are strictly **simulated**.
+- **Zero raw log egress (`internal/redaction`):** Linear-time RE2 scrubbing of tokens, emails, VINs, IPv4/IPv6, usernames, and phone numbers. Raw log text never leaves the host or enters ClickHouse.
+- **Embedded ClickHouse audit store (`internal/audit`):** `chdb-go/v2` backed by `~/.nightwatch/audit` (`triage` partitioned by `toYYYYMM(ts)`, 90-day hourly `AggregatingMergeTree` rollup MV, `approvals`, `outbox`, SHA-256 hash chain, read-only SQL, CSV export).
+- **Vonage outbound channel (`internal/vonage`):** Off unless `VONAGE_API_KEY`, `VONAGE_API_SECRET`, and `NIGHTWATCH_ONCALL_NUMBER` are set (and `NIGHTWATCH_VONAGE != 0`). Verify v2 2FA (SMS + Voice fallback + cancel), zero-PII GSM-7 <=160-char store-and-forward SMS outbox (max 6/hr + quiet hours), and Voice API TTS on unacknowledged `BLOCK`/`CRITICAL` (with Verify voice fallback / offline mode).
+- **Embedded Local Console (`internal/server`):** Served automatically at `http://127.0.0.1:8000` by `nightwatch run` (`Live`, `Approvals`, `Reports`, `SQL`). Zero CDN, strict CSP, text-node DOM only, plus lock-safe loopback proxy endpoints for CLI commands.
+
+## Commands
+
+Use `task` (see `Taskfile.yml`):
+
+| Command | Purpose |
+| --- | --- |
+| `task setup:chdb` | Install `libchdb` into `~/.nightwatch/lib` for local builds |
+| `task build` | Build `./bin/nightwatch` with `@loader_path` / `$ORIGIN` rpath |
+| `task test` | Run `go test -race ./...` |
+| `task lint` | `gofmt` check, `go vet ./...`, `gitleaks` |
+| `task ci` | Full gate (`task lint` + `task test` + `task build`) |
+| `task package:macos` | Build 4 offline macOS per-model `.tar.gz` bundles in `dist/` |
+
+## Hard Rules
+
+1. **Never commit or push directly on `main`** (after initial repo bootstrap); open a feature branch and PR, and never merge your own PR.
+2. **Zero secrets** in code, tests, docs, logs, or audit records (`gitleaks` must pass).
+3. **100% offline core.** Never add external CDNs, mandatory cloud keys, or non-loopback inference hosts. Only Vonage endpoints may receive outbound traffic, and never with raw log text or PII.
+4. **Simulated actions only.** Never execute real host `systemctl`, `launchctl`, or `rm` commands.
+5. **Strict UI CSP.** No inline `<script>`, no inline `style=""`, no `innerHTML` with dynamic data.
+
+## MCP Servers (`.mcp.json`)
+
+- `aikido` — SAST / secret / dependency scans on changed files (`@aikidosec/mcp`).
+- `vonage-docs` — Live Vonage Verify v2 / SMS / Voice API documentation (read-only, zero spend).
+- `clickhouse-chdb` — Read-only inspection of `~/.nightwatch/audit` via `mcp-clickhouse` in chDB mode.
+
+## Review Checklists
+
+- Before opening a PR: `.claude/agents/pr-verifier.md`
+- After touching guardrails, redaction, policy, audit, Vonage, or UI: `.claude/agents/security-auditor.md`

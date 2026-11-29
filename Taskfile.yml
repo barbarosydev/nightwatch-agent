@@ -1,0 +1,78 @@
+version: '3'
+
+vars:
+  BIN_DIR: bin
+  BIN_PATH: bin/nightwatch
+  LOCAL_LIB_DIR: .nightwatch/lib
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  setup:chdb:
+    desc: Install libchdb.so into local workspace (.nightwatch/lib) and ~/.nightwatch/lib
+    cmds:
+      - bash scripts/setup-libchdb.sh "{{.LOCAL_LIB_DIR}}"
+      - mkdir -p "$HOME/.nightwatch/lib" && cp -f "{{.LOCAL_LIB_DIR}}/libchdb.so" "$HOME/.nightwatch/lib/libchdb.so"
+
+  build:
+    desc: Build the pure-Go nightwatch binary into ./bin/nightwatch
+    cmds:
+      - mkdir -p "{{.BIN_DIR}}"
+      - CGO_ENABLED=0 go build -trimpath -o "{{.BIN_PATH}}" ./cmd/nightwatch
+
+  lint:
+    desc: Check formatting, go vet, and secrets (gitleaks)
+    cmds:
+      - |
+        unformatted="$(gofmt -l cmd internal 2>/dev/null || true)"
+        if [ -n "$unformatted" ]; then
+          echo "Unformatted Go files:"
+          echo "$unformatted"
+          exit 1
+        fi
+      - CGO_ENABLED=0 go vet ./...
+      - |
+        if command -v golangci-lint >/dev/null 2>&1; then
+          golangci-lint run ./...
+        fi
+      - gitleaks detect --no-banner --redact --source . --no-git --config .gitleaks.toml
+
+  test:
+    desc: Run Go unit and integration tests (uses local libchdb.so when present)
+    cmds:
+      - |
+        if [ -f "{{.LOCAL_LIB_DIR}}/libchdb.so" ]; then
+          CHDB_LIB_PATH="$(pwd)/{{.LOCAL_LIB_DIR}}/libchdb.so" go test -v -count=1 ./...
+        elif [ -f "$HOME/.nightwatch/lib/libchdb.so" ]; then
+          CHDB_LIB_PATH="$HOME/.nightwatch/lib/libchdb.so" go test -v -count=1 ./...
+        else
+          go test -v -count=1 ./...
+        fi
+
+  test:race:
+    desc: Run Go unit tests with race detector
+    cmds:
+      - |
+        if [ -f "{{.LOCAL_LIB_DIR}}/libchdb.so" ]; then
+          CHDB_LIB_PATH="$(pwd)/{{.LOCAL_LIB_DIR}}/libchdb.so" go test -race -count=1 ./...
+        elif [ -f "$HOME/.nightwatch/lib/libchdb.so" ]; then
+          CHDB_LIB_PATH="$HOME/.nightwatch/lib/libchdb.so" go test -race -count=1 ./...
+        else
+          go test -race -count=1 ./...
+        fi
+
+  ci:
+    desc: Single local CI gate (lint + test + build)
+    deps: []
+    cmds:
+      - task: lint
+      - task: test:race
+      - task: build
+
+  package:macos:
+    desc: Build 4 standalone macOS Apple Silicon per-model .tar.gz bundles in dist/
+    cmds:
+      - bash scripts/package-macos.sh

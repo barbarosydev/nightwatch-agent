@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+            chdb_asset: macos-arm64-libchdb.tar.gz
+          - goos: linux
+            goarch: amd64
+            chdb_asset: linux-x86_64-libchdb.tar.gz
+          - goos: linux
+            goarch: arm64
+            chdb_asset: linux-aarch64-libchdb.tar.gz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Build ${{ matrix.goos }}/${{ matrix.goarch }} tarball
+        run: |
+          mkdir -p dist/stage
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} CGO_ENABLED=0 \
+            go build -trimpath -o dist/stage/nightwatch ./cmd/nightwatch
+          curl -fsSL -o dist/libchdb.tar.gz \
+            "https://github.com/chdb-io/chdb-core/releases/latest/download/${{ matrix.chdb_asset }}"
+          tar -xzf dist/libchdb.tar.gz -C dist
+          cp "$(find dist -maxdepth 3 -name 'libchdb.so' | head -n 1)" dist/stage/libchdb.so
+          tar -czf "dist/nightwatch-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" -C dist/stage nightwatch libchdb.so
+          sha256sum "dist/nightwatch-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz" > "dist/nightwatch-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightwatch-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/nightwatch-*.tar.gz*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/* \
+            --title "Nightwatch ${GITHUB_REF_NAME}" \
+            --generate-notes

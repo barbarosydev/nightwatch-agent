@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "aikido": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@aikidosec/mcp@latest"
+      ]
+    },
+    "vonage-docs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://documentation-mcp.vonage.dev/mcp"
+      ]
+    },
+    "clickhouse-chdb": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.12",
+        "--with",
+        "chdb",
+        "mcp-clickhouse"
+      ],
+      "env": {
+        "CLICKHOUSE_ENABLED": "false",
+        "CHDB_ENABLED": "true",
+        "CHDB_DATA_PATH": "${HOME}/.nightwatch/audit"
+      }
+    }
+  }
+}

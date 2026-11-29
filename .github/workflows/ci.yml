@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Check Go formatting
+        run: |
+          unformatted="$(gofmt -l cmd internal)"
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted files: $unformatted"
+            exit 1
+          fi
+
+      - name: Go vet
+        run: CGO_ENABLED=0 go vet ./...
+
+      - name: Install libchdb.so
+        run: bash scripts/setup-libchdb.sh .nightwatch/lib
+
+      - name: Run tests with race detector
+        env:
+          CHDB_LIB_PATH: ${{ github.workspace }}/.nightwatch/lib/libchdb.so
+        run: go test -race -count=1 ./...
+
+      - name: Build pure-Go binary
+        run: CGO_ENABLED=0 go build -trimpath -o bin/nightwatch ./cmd/nightwatch
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
