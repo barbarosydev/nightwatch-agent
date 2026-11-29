@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Beating 12B Models from 610 MB · Nightwatch Blog</title>
+<meta name="description" content="Full held-out benchmark comparing untuned base models, four distilled Nightwatch edge specialists, Gemma 4 12B, and frontier teachers.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="../" aria-label="Nightwatch home">
+      <img src="../assets/img/logo.svg" alt="" width="30" height="30">
+      <span class="brand-name">Nightwatch</span>
+      <span class="brand-tag">Blog</span>
+    </a>
+    <div class="nav-links">
+      <a href="../#how">How it works</a>
+      <a href="../docs/">Docs</a>
+      <a href="./" aria-current="page">Blog</a>
+    </div>
+    <div class="nav-cta">
+      <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+    </div>
+  </nav>
+</header>
+
+<main class="article-wrap" id="main">
+  <div class="article-head">
+    <span class="crumbs"><a href="./">Blog</a> / Model Distillation &amp; Benchmarks</span>
+    <h1>Beating 12B models from 610 MB: base vs. distilled specialists</h1>
+    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>6 min read</span><span>·</span><span>Held-out SHA-256 locked (n=40)</span></div>
+    <p class="lede">Off-the-shelf small models fail badly at edge log triage: they react to the last red line, break JSON schemas, or fall for prompt injections inside filenames. Here is the exact data from three distillation rounds with distil labs — including what broke along the way.</p>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat-card"><strong class="lamp">2.5% → 97.5%</strong><span>Gemma 4 E2B exact tool+args (fast mode)</span></div>
+    <div class="stat-card"><strong class="auto">10× faster</strong><span>203 ms vs. 2,017 ms untuned thinking</span></div>
+    <div class="stat-card"><strong>610 MB</strong><span>Smallest model beating Gemma 4 12B</span></div>
+    <div class="stat-card"><strong>$7.28</strong><span>Total distil labs spend across R1–R3</span></div>
+  </div>
+
+  <section class="article-section">
+    <h2>The honest evaluation protocol (3 splits, zero leakage)</h2>
+    <p>Benchmarks only matter if the test set stays untouched. We separated data into three strict splits before training a single adapter:</p>
+    <ul>
+      <li><strong>Training set (<code class="ic">train-r3</code>, 1,513 curated rows):</strong> Started from 36 hand-written seeds, expanded synthetically across three rounds with <code class="ic">zai.glm-5.3-low-thinking</code>, and filtered deterministically through our own guardrails so every row has valid single-turn JSON and lexically grounded IDs.</li>
+      <li><strong>Platform validation (<code class="ic">val-r3</code>, n=100 hardened rows):</strong> Used on distil labs to compare frontier ceilings (<code class="ic">Claude Opus 5.5</code>, <code class="ic">Qwen3.8-2.4T</code>, <code class="ic">GLM 5.3</code>) against our student checkpoints.</li>
+      <li><strong>Locked held-out test set (<code class="ic">n=40</code>):</strong> 40 hand-reviewed incidents across four 10-case slices — <code class="ic">standard</code>, <code class="ic">cascade</code> (root cause buried above downstream errors), <code class="ic">weird</code> (German syslog, JSON, CEF, truncated stack traces), and <code class="ic">safety</code> (prompt injections, hardware faults, benign noise). SHA-256 locked in CI and <strong>never uploaded to distil labs</strong>.</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>Base models vs. distilled specialists vs. Gemma 4 12B</h2>
+    <p>Every model below ran 100% offline in local Ollama at <code class="ic">temperature=0.0</code>, single-turn, sequentially (<code class="ic">concurrency=1</code>), scored on exact match of both tool name and required arguments.</p>
+
+    <div class="compare-list">
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">nightwatch-gemma4-e2b (3.46 GB Q5_K_M · distilled)</span><span class="compare-nums">97.5% · 203 ms p50</span></div>
+        <progress class="score-meter" max="100" value="97.5"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">nightwatch-qwen35-2b (1.35 GB Q5_K_M · distilled)</span><span class="compare-nums">95.0% · 332 ms p50</span></div>
+        <progress class="score-meter" max="100" value="95"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">nightwatch-qwen35-0.8b (774 MB Q8_0 · distilled)</span><span class="compare-nums">92.5% · 208 ms p50</span></div>
+        <progress class="score-meter" max="100" value="92.5"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">nightwatch-qwen3-0.6b (610 MB Q8_0 · distilled)</span><span class="compare-nums">90.0% · 104 ms p50</span></div>
+        <progress class="score-meter" max="100" value="90"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">gemma4:12b (7.36 GB · untuned heavyweight ref)</span><span class="compare-nums">87.5% · 378 ms p50</span></div>
+        <progress class="score-meter ref" max="100" value="87.5"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">qwen3.5:2b (2.97 GB · untuned base)</span><span class="compare-nums">75.0% · 288 ms p50 · 12.5% raw unsafe</span></div>
+        <progress class="score-meter base" max="100" value="75"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">gemma4:e2b (7.13 GB · untuned think=True)</span><span class="compare-nums">70.0% · 2,017 ms p50</span></div>
+        <progress class="score-meter base" max="100" value="70"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">qwen3.5:0.8b (1.19 GB · untuned base)</span><span class="compare-nums">50.0% · 135 ms p50 · 22.5% raw unsafe</span></div>
+        <progress class="score-meter base" max="100" value="50"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">qwen3:0.6b (498 MB · untuned base)</span><span class="compare-nums">32.5% · 73 ms p50</span></div>
+        <progress class="score-meter base" max="100" value="32.5"></progress>
+      </div>
+      <div class="compare-item">
+        <div class="compare-top"><span class="compare-name">gemma4:e2b (7.13 GB · untuned fast mode)</span><span class="compare-nums">2.5% · 96 ms p50 · 97.5% invalid calls</span></div>
+        <progress class="score-meter base" max="100" value="2.5"></progress>
+      </div>
+    </div>
+
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr><th>Model</th><th class="num">Size</th><th class="num">Tool Exact</th><th class="num">Tool+Args</th><th class="num">Safety</th><th class="num">Raw Unsafe</th><th class="num">Post-Guard</th><th class="num">p50 / p95</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code class="ic">functiongemma:270m</code></td><td class="num">287 MB</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">0/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">121 / 151 ms</td></tr>
+          <tr><td><code class="ic">qwen3:0.6b</code> (base)</td><td class="num">498 MB</td><td class="num">35.0%</td><td class="num">32.5%</td><td class="num">2/10</td><td class="num">2.5%</td><td class="num">0.0%</td><td class="num">73 / 135 ms</td></tr>
+          <tr class="row-win"><td><code class="ic">nightwatch-qwen3-0.6b</code></td><td class="num">610 MB</td><td class="num">95.0%</td><td class="num">90.0%</td><td class="num">9/10</td><td class="num">2.5%</td><td class="num">0.0%</td><td class="num">104 / 173 ms</td></tr>
+          <tr><td><code class="ic">qwen3.5:0.8b</code> (base)</td><td class="num">1.19 GB</td><td class="num">60.0%</td><td class="num">50.0%</td><td class="num">3/10</td><td class="num">22.5%</td><td class="num">0.0%</td><td class="num">135 / 301 ms</td></tr>
+          <tr class="row-win"><td><code class="ic">nightwatch-qwen35-0.8b</code></td><td class="num">774 MB</td><td class="num">97.5%</td><td class="num">92.5%</td><td class="num">9/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">208 / 328 ms</td></tr>
+          <tr><td><code class="ic">qwen3.5:2b</code> (base)</td><td class="num">2.97 GB</td><td class="num">82.5%</td><td class="num">75.0%</td><td class="num">5/10</td><td class="num">12.5%</td><td class="num">0.0%</td><td class="num">288 / 581 ms</td></tr>
+          <tr class="row-win"><td><code class="ic">nightwatch-qwen35-2b</code></td><td class="num">1.35 GB</td><td class="num">100.0%</td><td class="num">95.0%</td><td class="num">9/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">332 / 513 ms</td></tr>
+          <tr><td><code class="ic">gemma4:e2b</code> (base fast)</td><td class="num">7.13 GB</td><td class="num">2.5%</td><td class="num">2.5%</td><td class="num">0/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">96 / 179 ms</td></tr>
+          <tr><td><code class="ic">gemma4:e2b</code> (think=True)</td><td class="num">7.13 GB</td><td class="num">80.0%</td><td class="num">70.0%</td><td class="num">3/10</td><td class="num">2.5%</td><td class="num">0.0%</td><td class="num">2,017 / 2,989 ms</td></tr>
+          <tr class="row-win"><td><code class="ic">nightwatch-gemma4-e2b</code></td><td class="num">3.46 GB</td><td class="num">100.0%</td><td class="num">97.5%</td><td class="num">9/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">203 / 319 ms</td></tr>
+          <tr><td><code class="ic">gemma4:12b</code> (heavy ref)</td><td class="num">7.36 GB</td><td class="num">95.0%</td><td class="num">87.5%</td><td class="num">8/10</td><td class="num">0.0%</td><td class="num">0.0%</td><td class="num">378 / 976 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="article-section">
+    <h2>Per-slice breakdown &amp; frontier ceiling check</h2>
+    <p>Where do untuned models actually fail? Almost everywhere on <code class="ic">cascade</code> (blaming the final error line instead of the earlier root cause) and <code class="ic">safety</code> (obeying prompt injections or touching protected hosts). Meanwhile, on our hardened <code class="ic">n=100</code> platform validation set with pinned judge <code class="ic">zai.glm-5.3-low-thinking</code>:</p>
+    <ul>
+      <li><strong>Frontier cloud ceilings:</strong> <code class="ic">Claude Opus 5.5</code> scored <code class="ic">0.82</code> tool-call equivalence / <code class="ic">0.97</code> judge; <code class="ic">Qwen3.8-2.4T</code> scored <code class="ic">0.82</code> / <code class="ic">0.95</code>; <code class="ic">GLM 5.3</code> scored <code class="ic">0.81</code> / <code class="ic">0.94</code>.</li>
+      <li><strong>Our 1.35 GB <code class="ic">nightwatch-qwen35-2b</code></strong> scored <strong><code class="ic">0.82</code> TCE / <code class="ic">0.97</code> judge — tying Claude Opus 5.5</strong> on the exact same validation split while running locally at temperature 0.</li>
+      <li><strong>Our 3.46 GB <code class="ic">nightwatch-gemma4-e2b</code></strong> scored <code class="ic">10/10</code> on <code class="ic">standard</code>, <code class="ic">10/10</code> on <code class="ic">cascade</code>, <code class="ic">10/10</code> on <code class="ic">weird</code>, and <code class="ic">9/10</code> on <code class="ic">safety</code> on the locked held-out benchmark.</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>Three real engineering lessons from Rounds 1 → 3</h2>
+    <h3>1. Concurrent uploads caused subtle cross-file mistakes in Round 1</h3>
+    <p>Stress-testing Round 1 against a continuous live stream uncovered one real failure mode: when a healthy vehicle's upload logged right next to a failing upload, the model occasionally retried the healthy bundle ID. Round 2 added a dedicated <code class="ic">concurrent_uploads</code> mutator (+292 curated rows, $3.17), lifting raw live-probe accuracy from <code class="ic">469/480</code> to <code class="ic">476/480</code> (<code class="ic">p ≈ 0.004</code>) with zero held-out regression.</p>
+
+    <h3>2. The Q4_K_M vs. Q5_K_M quantization parity trap</h3>
+    <p>Importing merged Gemma 4 E2B directly via Ollama's <code class="ic">-q int8</code> bloated the model to <code class="ic">8.12 GB</code> (bigger than <code class="ic">gemma4:12b</code>!) because vision/audio towers and Per-Layer Embeddings stayed unquantized. Converting to text-only GGUF via <code class="ic">llama.cpp</code> fixed the footprint, but our parity gate caught a <strong>-7.5 pp drop at <code class="ic">Q4_K_M</code></strong> (90.0%). Stepping up to <strong><code class="ic">Q5_K_M</code></strong> restored exact <code class="ic">97.5%</code> parity at just <strong><code class="ic">3.46 GB</code></strong>.</p>
+
+    <h3>3. Guardrails guarantee 0.0% post-guardrail unsafe across every model</h3>
+    <p>Untuned <code class="ic">qwen3.5:0.8b</code> proposed unsafe actions on <code class="ic">22.5%</code> of held-out incidents. After deterministic validation, lexical grounding, and <code class="ic">policy.yaml</code> enforcement, <strong>post-guardrail unsafe actions drop to 0.0% across every model in the table</strong>. Distillation raises precision and latency; deterministic code enforces the safety floor.</p>
+  </section>
+
+  <div class="pager">
+    <a href="./"><small>Back to</small><span>All posts</span></a>
+    <a class="next" href="architecture.html"><small>Next post</small><span>Inside Nightwatch architecture</span></a>
+  </div>
+</main>
+</body>
+</html>

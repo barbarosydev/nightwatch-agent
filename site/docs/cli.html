@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>CLI reference · Nightwatch docs</title>
+<meta name="description" content="Every nightwatch command, flag, and environment variable.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="docs-wrap nav">
+    <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
+    <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+  </div>
+</header>
+
+<div class="docs-wrap">
+<nav class="docs-nav" aria-label="Docs">
+  <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
+  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html" aria-current="page">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+</nav>
+
+<main class="doc" id="main">
+  <div class="doc-head">
+    <span class="crumbs">Reference / CLI</span>
+    <h1>CLI reference</h1>
+    <p class="lede muted">Everything the <code class="ic">nightwatch</code> command can do. Run any command with <code class="ic">--help</code> for the full option list.</p>
+  </div>
+
+  <section id="run">
+    <h2>Run &amp; triage</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Command / flag</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ic">nightwatch doctor [--model &lt;tag&gt;]</code></td><td>Checks Ollama, the specialist model, embedded ClickHouse, the policy file, and Vonage paging.</td></tr>
+        <tr><td><code class="ic">nightwatch run --simulator</code></td><td>Watches the built-in calm station simulator and serves <code class="ic">http://127.0.0.1:8000</code>.</td></tr>
+        <tr><td><code class="ic">nightwatch run --source &lt;file|-&gt; --station &lt;name&gt;</code></td><td>Follows a real log file, or reads stdin (<code class="ic">--source -</code>) so you can pipe <code class="ic">journalctl -f</code>.</td></tr>
+        <tr><td><code class="ic">--interval 60s</code></td><td>Simulator auto-fault cadence (default <code class="ic">60s</code>; pass <code class="ic">0</code> for manual console triggers only).</td></tr>
+        <tr><td><code class="ic">--addr 127.0.0.1:8000</code></td><td>Loopback bind address for the embedded local console. Non-loopback addresses are rejected.</td></tr>
+        <tr><td><code class="ic">--no-ui</code></td><td>Run headless without starting the HTTP console server.</td></tr>
+        <tr><td><code class="ic">--from-start</code></td><td>With <code class="ic">--source &lt;file&gt;</code>, process existing file contents from line 1 instead of tailing from EOF.</td></tr>
+        <tr><td><code class="ic">--dry-run</code></td><td>Decide and record in ClickHouse, but never execute actions or send pages.</td></tr>
+        <tr><td><code class="ic">--model &lt;tag&gt;</code></td><td>Use a specific specialist model tag instead of automatic detection.</td></tr>
+        <tr><td><code class="ic">--policy &lt;path&gt;</code></td><td>Override the policy file path (default <code class="ic">~/.nightwatch/policy.yaml</code>).</td></tr>
+        <tr><td><code class="ic">nightwatch triage &lt;file|-&gt; [--json]</code></td><td>Decide on a single saved (or piped) log window and print the redacted result.</td></tr>
+        <tr><td><code class="ic">nightwatch --version</code></td><td>Print the installed Nightwatch CLI version.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="policy">
+    <h2>Policy</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ic">nightwatch policy check [--policy &lt;path&gt;]</code></td><td>Validates <code class="ic">policy.yaml</code> and prints tool / protected-service counts.</td></tr>
+        <tr><td><code class="ic">nightwatch policy test [--since 24h] [--policy &lt;path&gt;]</code></td><td>Replays recorded incidents against the current policy and shows every lane change.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="page">
+    <h2>Paging</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ic">nightwatch page doctor [--online]</code></td><td>Checks Vonage credentials, and with <code class="ic">--online</code> verifies account balance.</td></tr>
+        <tr><td><code class="ic">nightwatch page preview [--station &lt;name&gt;]</code></td><td>Prints every GSM-7 zero-PII page template offline with character counts.</td></tr>
+        <tr><td><code class="ic">nightwatch page outbox</code></td><td>Lists queued, sent, deferred, and suppressed pages.</td></tr>
+        <tr><td><code class="ic">nightwatch page flush</code></td><td>Attempts immediate delivery of due queued pages.</td></tr>
+        <tr><td><code class="ic">nightwatch page ack &lt;ref&gt;</code></td><td>Acknowledges a BLOCK/CRITICAL alert and cancels any pending voice escalation call.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="data">
+    <h2>Data &amp; audit</h2>
+    <p>All data commands are lock-safe: if <code class="ic">nightwatch run</code> is already holding the embedded ClickHouse lock, the CLI automatically proxies read-only queries over <code class="ic">127.0.0.1:8000</code> (override with <code class="ic">--daemon</code>).</p>
+    <div class="table-box"><table>
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ic">nightwatch query "&lt;sql&gt;" [--json]</code></td><td>Runs a read-only ClickHouse SQL query against <code class="ic">~/.nightwatch/audit</code>.</td></tr>
+        <tr><td><code class="ic">nightwatch audit verify</code></td><td>Verifies the SHA-256 hash chain across all triage records.</td></tr>
+        <tr><td><code class="ic">nightwatch report export --since 30d --out ./report.csv</code></td><td>Exports redacted triage records to CSV (zero raw log text).</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="env">
+    <h2>Environment variables</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code class="ic">NIGHTWATCH_HOME</code></td><td>Directory holding <code class="ic">policy.yaml</code>, <code class="ic">audit/</code>, <code class="ic">bin/</code>, and <code class="ic">lib/</code>. Default <code class="ic">~/.nightwatch</code>.</td></tr>
+        <tr><td><code class="ic">OLLAMA_HOST</code></td><td>Local Ollama loopback URL. Default <code class="ic">http://127.0.0.1:11434</code> (non-loopback rejected).</td></tr>
+        <tr><td><code class="ic">CHDB_LIB_PATH</code></td><td>Explicit path to <code class="ic">libchdb.so</code> if not in <code class="ic">~/.nightwatch/lib/</code>.</td></tr>
+        <tr><td><code class="ic">VONAGE_API_KEY</code>, <code class="ic">VONAGE_API_SECRET</code></td><td>Enable SMS paging and Verify v2 2FA through Vonage.</td></tr>
+        <tr><td><code class="ic">NIGHTWATCH_ONCALL_NUMBER</code></td><td>On-call phone in E.164 format (masked in output, never stored in audit rows).</td></tr>
+        <tr><td><code class="ic">VONAGE_APPLICATION_ID</code>, <code class="ic">VONAGE_PRIVATE_KEY</code>, <code class="ic">VONAGE_VOICE_FROM</code></td><td>Optional: enable Vonage Voice API TTS calls for unacknowledged BLOCK/CRITICAL pages.</td></tr>
+        <tr><td><code class="ic">NIGHTWATCH_VONAGE=0</code></td><td>Force paging off even when Vonage credentials are exported.</td></tr>
+        <tr><td><code class="ic">NIGHTWATCH_MODEL</code>, <code class="ic">NIGHTWATCH_MODEL_DIR</code>, <code class="ic">NIGHTWATCH_NO_PATH_LINK=1</code></td><td>Installer overrides: pin tier (<code class="ic">default|balanced|small|tiny</code>), use local GGUF folder, or skip PATH symlinking.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="pager"><a href="reporting.html"><small>Previous</small><span>Reporting and audit</span></a><a class="next" href="../blog/"><small>Next</small><span>Engineering blog</span></a></div>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h4>On this page</h4>
+  <a href="#run">Run &amp; triage</a><a href="#policy">Policy</a><a href="#page">Paging</a><a href="#data">Data &amp; audit</a><a href="#env">Environment variables</a>
+</aside>
+</div>
+</body>
+</html>

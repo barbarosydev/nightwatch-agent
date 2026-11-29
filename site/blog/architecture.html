@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Inside Nightwatch Architecture · Nightwatch Blog</title>
+<meta name="description" content="How Nightwatch delivers offline edge log triage in a single CGO-free Go binary with embedded ClickHouse, deterministic guardrails, and zero raw log egress.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="../" aria-label="Nightwatch home">
+      <img src="../assets/img/logo.svg" alt="" width="30" height="30">
+      <span class="brand-name">Nightwatch</span>
+      <span class="brand-tag">Blog</span>
+    </a>
+    <div class="nav-links">
+      <a href="../#how">How it works</a>
+      <a href="../docs/">Docs</a>
+      <a href="./" aria-current="page">Blog</a>
+    </div>
+    <div class="nav-cta">
+      <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+    </div>
+  </nav>
+</header>
+
+<main class="article-wrap" id="main">
+  <div class="article-head">
+    <span class="crumbs"><a href="./">Blog</a> / Architecture</span>
+    <h1>Inside Nightwatch: single-binary Go, zero-trust guardrails &amp; offline chDB</h1>
+    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>5 min read</span><span>·</span><span>Go + chdb-go/v2 + Ollama</span></div>
+    <p class="lede">Edge sites are hostile to complex cloud stacks: spotty LTE, strict privacy around VINs and operator identities, and zero tolerance for an autonomous agent improvising shell commands at 3 AM. Here is how Nightwatch is structured to stay small, fast, and fail-closed.</p>
+  </div>
+
+  <section class="article-section">
+    <h2>The single-turn decision pipeline</h2>
+    <p>Unlike multi-turn agent loops that keep retrying a model until it says something plausible, Nightwatch runs <strong>one deterministic pass per burst</strong>. If anything looks wrong at any stage, the pipeline stops and escalates to a human.</p>
+    <div class="arch-flow">
+      <div class="arch-node"><span class="step-n">01 · Watch</span><strong>Tripwire &amp; Coalescer</strong><span>Tails files, stdin, or simulator; captures 5–15 context lines around WARN/ERROR/CEF bursts.</span></div>
+      <div class="arch-node"><span class="step-n">02 · Infer</span><strong>Local Ollama</strong><span>Loopback-locked <code class="ic">127.0.0.1:11434</code>, <code class="ic">temp=0.0</code>, <code class="ic">think=false</code>, zero proxies or redirects.</span></div>
+      <div class="arch-node"><span class="step-n">03 · Validate</span><strong>Zero-Trust Guardrails</strong><span>Enforces 1 call, closed 6-tool schema, bounded lexical grounding, and zero shell metacharacters.</span></div>
+      <div class="arch-node"><span class="step-n">04 · Gate</span><strong>Hot-Reload Policy</strong><span>Reads <code class="ic">~/.nightwatch/policy.yaml</code> on every incident: AUTO, ASK (2FA), or NEVER (protected).</span></div>
+      <div class="arch-node"><span class="step-n">05 · Scrub</span><strong>Linear-Time RE2</strong><span>Scrubs tokens, emails, VINs, IPv4/IPv6, usernames, and phones; hashes raw window with SHA-256.</span></div>
+      <div class="arch-node"><span class="step-n">06 · Audit</span><strong>Embedded ClickHouse</strong><span>Appends hash-chained row to <code class="ic">triage</code>, rolls up hourly MV (90d TTL), and optionally pages via Vonage.</span></div>
+    </div>
+  </section>
+
+  <section class="article-section">
+    <h2>Why a pure-Go binary with <code class="ic">chdb-go/v2</code></h2>
+    <p>Our initial hackathon prototype ran on Python 3.12 with FastAPI and <code class="ic">uv</code>. That was great for rapid ML experiments, but shipping a product that installs via <code class="ic">curl -fsSL ... | sh</code> on macOS and Linux edge boxes shouldn't force Python virtualenvs onto every host.</p>
+    <p>Refactoring the agent into Go gave us four concrete wins:</p>
+    <ul>
+      <li><strong>Zero CGO build friction:</strong> <code class="ic">github.com/chdb-io/chdb-go/v2</code> loads <code class="ic">libchdb.so</code> via <code class="ic">purego</code> (<code class="ic">dlopen</code>), so <code class="ic">CGO_ENABLED=0</code> cross-compiles <code class="ic">darwin/arm64</code>, <code class="ic">linux/amd64</code>, and <code class="ic">linux/arm64</code> cleanly from a single workflow.</li>
+      <li><strong>Embedded local console via <code class="ic">//go:embed</code>:</strong> The four-view console (<code class="ic">Live</code>, <code class="ic">Approvals</code>, <code class="ic">Reports</code>, <code class="ic">SQL</code>) lives inside the binary itself. No external web server, no CDN, strict CSP headers, text-node DOM only, and native <code class="ic">&lt;progress&gt;</code> bars so even inline style attributes stay banned.</li>
+      <li><strong>Linear-time PII redaction (RE2):</strong> Go's stdlib <code class="ic">regexp</code> guarantees linear-time matching with zero backtracking, eliminating regex DoS risk on adversarial or truncated log bursts.</li>
+      <li><strong>Instant startup:</strong> Commands like <code class="ic">nightwatch doctor</code>, <code class="ic">nightwatch policy check</code>, and <code class="ic">nightwatch audit verify</code> execute in milliseconds.</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>Zero-trust guardrails: why the model never gets root</h2>
+    <p>Every model output passes through three deterministic barriers in <code class="ic">internal/guardrails</code> and <code class="ic">internal/policy</code> before anything happens:</p>
+    <ol>
+      <li><strong>Strict schema &amp; metacharacter rejection:</strong> Only the six tools (<code class="ic">restart_service</code>, <code class="ic">free_disk</code>, <code class="ic">retry_upload</code>, <code class="ic">quarantine_upload</code>, <code class="ic">escalate</code>, <code class="ic">ignore</code>) are accepted. Extra JSON keys, unknown enum values, path traversals (<code class="ic">..</code>), or any shell metacharacter (<code class="ic">; | &amp; $ ` &gt; &lt; ' " \</code>) immediately fail closed to <code class="ic">escalate</code>.</li>
+      <li><strong>Bounded lexical grounding:</strong> Every dynamic target (<code class="ic">service</code>, <code class="ic">mount</code>, <code class="ic">file_id</code>) must appear as a bounded token verbatim in the input log window. Hallucinated identifiers are rejected deterministically.</li>
+      <li><strong>Fail-closed policy precedence:</strong> <code class="ic">never.services</code> (<code class="ic">sshd</code>, <code class="ic">systemd</code>, <code class="ic">kernel</code>, <code class="ic">firewalld</code>, <code class="ic">auditd</code>) and <code class="ic">never.mounts</code> (<code class="ic">/</code>, <code class="ic">/boot</code>, <code class="ic">/etc</code>, <code class="ic">/usr</code>) always win even if misconfigured under <code class="ic">auto</code>. Any unlisted service or mount fails closed to <code class="ic">NEVER</code>. All built-in remediation handlers are simulated so Nightwatch never executes destructive host commands.</li>
+    </ol>
+  </section>
+
+  <section class="article-section">
+    <h2>Lock-safe ClickHouse queries while the daemon runs</h2>
+    <p>Embedded ClickHouse (<code class="ic">chDB</code>) takes an exclusive lock on <code class="ic">~/.nightwatch/audit</code> while a writer session is open. Rather than forcing operators to stop <code class="ic">nightwatch run</code> to inspect data, CLI commands (<code class="ic">nightwatch query</code>, <code class="ic">audit verify</code>, <code class="ic">policy test</code>, <code class="ic">report export</code>, <code class="ic">page outbox|flush|ack</code>) check the loopback daemon at <code class="ic">127.0.0.1:8000</code> first and proxy seamlessly over local HTTP when running, falling back to direct local ClickHouse access when the daemon is stopped.</p>
+    <p>Every user SQL statement is vetted through ClickHouse's own C++ parser (<code class="ic">Session.ClassifyQuery</code>) to enforce single-statement <code class="ic">QueryReadOnly</code> execution with zero credential literals, alongside an explicit blocklist for external/filesystem table functions (<code class="ic">url()</code>, <code class="ic">file()</code>, <code class="ic">s3()</code>, <code class="ic">remote()</code>).</p>
+  </section>
+
+  <div class="pager">
+    <a href="benchmarks.html"><small>Previous post</small><span>Base vs. distilled benchmarks</span></a>
+    <a class="next" href="integrations.html"><small>Next post</small><span>Partner integrations deep dive</span></a>
+  </div>
+</main>
+</body>
+</html>

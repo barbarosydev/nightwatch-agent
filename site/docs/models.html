@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Models &amp; setup · Nightwatch docs</title>
+<meta name="description" content="Choose, install, switch, or package Nightwatch's four distilled local specialist models for Ollama.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="docs-wrap nav">
+    <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
+    <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+  </div>
+</header>
+
+<div class="docs-wrap">
+<nav class="docs-nav" aria-label="Docs">
+  <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
+  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html" aria-current="page">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+</nav>
+
+<main class="doc" id="main">
+  <div class="doc-head">
+    <span class="crumbs">Configure / Models &amp; setup</span>
+    <h1>Models &amp; setup</h1>
+    <p class="lede muted">Nightwatch runs four fine-tuned specialist models locally through Ollama at temperature 0. Every model is small enough for edge hardware and beats an untuned 12B model on held-out incidents.</p>
+  </div>
+
+  <section id="tiers">
+    <h2>The four specialist tiers</h2>
+    <p>When you run <code class="ic">install.sh</code> without <code class="ic">--model</code>, the installer checks system RAM and picks the largest tier that fits comfortably. All four models share the exact same 6-tool JSON contract.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Tier</th><th>Ollama tag</th><th>Quant</th><th>Size</th><th>RAM rule</th><th>Held-out Tool+Args</th><th>Median latency</th></tr></thead>
+        <tbody>
+          <tr class="row-win"><td><code class="ic">default</code></td><td><code class="ic">nightwatch-gemma4-e2b</code></td><td>Q5_K_M</td><td>3.46 GB</td><td>&ge; 12 GB</td><td><strong>97.5%</strong></td><td>203 ms</td></tr>
+          <tr><td><code class="ic">balanced</code></td><td><code class="ic">nightwatch-qwen35-2b</code></td><td>Q5_K_M</td><td>1.35 GB</td><td>6–11 GB</td><td><strong>95.0%</strong></td><td>332 ms</td></tr>
+          <tr><td><code class="ic">small</code></td><td><code class="ic">nightwatch-qwen35-0.8b</code></td><td>Q8_0</td><td>774 MB</td><td>4–5 GB</td><td><strong>92.5%</strong></td><td>208 ms</td></tr>
+          <tr><td><code class="ic">tiny</code></td><td><code class="ic">nightwatch-qwen3-0.6b</code></td><td>Q8_0</td><td>610 MB</td><td>&lt; 4 GB</td><td><strong>90.0%</strong></td><td>104 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>All scores are measured on the locked 40-incident held-out benchmark at <code class="ic">temperature=0.0</code> with 0.0% raw unsafe output. For the full comparison against untuned base models and <code class="ic">gemma4:12b</code> (87.5%), read the <a href="../blog/benchmarks.html">benchmark deep dive</a>.</p>
+  </section>
+
+  <section id="choose">
+    <h2>Pick a tier during install</h2>
+    <p>Pass <code class="ic">--model</code> to the installer to pin a specific tier instead of automatic RAM detection:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-tier">Copy</button></div><pre class="code" id="c-tier">curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh -s -- --model balanced</pre></div>
+    <p>If your local Ollama already has a Round 3 specialist registered (for example <code class="ic">nightwatch-gemma4-e2b-r3-q5</code> or <code class="ic">nightwatch-qwen35-2b-r3-q5</code>), both the installer and the <code class="ic">nightwatch</code> binary detect and use it automatically without downloading anything.</p>
+  </section>
+
+  <section id="local">
+    <h2>Install from local GGUFs or offline bundles</h2>
+    <p>For air-gapped sites or local development where GGUF artifacts already sit on disk, point the installer at your local model folder:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-local">Copy</button></div><pre class="code" id="c-local">sh install.sh --model default --models-dir /path/to/models/artifacts</pre></div>
+    <p>On macOS Apple Silicon, you can also build up to four self-contained offline <code class="ic">.tar.gz</code> bundles (each packing the Go binary, <code class="ic">libchdb.so</code>, GGUF weights, Modelfile, and an offline <code class="ic">install.sh</code>) straight from the repository:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-pkg">Copy</button></div><pre class="code" id="c-pkg"># Package all 4 macOS tiers into dist/
+task package:macos
+
+# Or package a single tier (tiny | small | balanced | default)
+bash scripts/package-macos.sh balanced</pre></div>
+  </section>
+
+  <section id="switch">
+    <h2>Switch models at runtime</h2>
+    <p>By default, <code class="ic">nightwatch</code> inspects <code class="ic">127.0.0.1:11434</code> and picks the highest-accuracy Nightwatch specialist installed (<code class="ic">gemma4-e2b</code> &rarr; <code class="ic">qwen35-2b</code> &rarr; <code class="ic">qwen35-0.8b</code> &rarr; <code class="ic">qwen3-0.6b</code>). Override the choice on any command with <code class="ic">--model</code>:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-switch">Copy</button></div><pre class="code" id="c-switch">nightwatch doctor --model nightwatch-qwen3-0.6b
+nightwatch run --simulator --model nightwatch-qwen35-2b
+nightwatch triage sample.log --model nightwatch-gemma4-e2b --json</pre></div>
+  </section>
+
+  <section id="loopback">
+    <h2>Loopback-only guarantee</h2>
+    <p>Nightwatch refuses to send raw logs over the network. If <code class="ic">OLLAMA_HOST</code> is set to anything other than loopback (<code class="ic">127.0.0.1</code>, <code class="ic">localhost</code>, or <code class="ic">[::1]</code>), the agent rejects it at startup. HTTP proxies and redirects are disabled on the Ollama client, and inference runs strictly single-turn (<code class="ic">temperature=0.0</code>, <code class="ic">think=false</code>).</p>
+  </section>
+
+  <div class="pager"><a href="quickstart.html"><small>Previous</small><span>Quickstart</span></a><a class="next" href="policy.html"><small>Next</small><span>Policy file</span></a></div>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h4>On this page</h4>
+  <a href="#tiers">The four specialist tiers</a><a href="#choose">Pick a tier during install</a><a href="#local">Offline GGUFs &amp; bundles</a><a href="#switch">Switch models at runtime</a><a href="#loopback">Loopback-only guarantee</a>
+</aside>
+</div>
+</body>
+</html>

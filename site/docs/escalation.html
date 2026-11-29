@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>SMS and voice · Nightwatch docs</title>
+<meta name="description" content="Set up two-factor approvals, zero-PII SMS pages and voice escalation for Nightwatch.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="docs-wrap nav">
+    <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
+    <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+  </div>
+</header>
+
+<div class="docs-wrap">
+<nav class="docs-nav" aria-label="Docs">
+  <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
+  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html" aria-current="page">SMS and voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+</nav>
+
+<main class="doc" id="main">
+  <div class="doc-head">
+    <span class="crumbs">Configure / SMS and voice</span>
+    <h1>SMS and voice</h1>
+    <p class="lede muted">Nightwatch uses Vonage to reach the on-call phone: one-time codes for approvals, short pages for escalations, and a voice call when a page goes unanswered. It is off until you add credentials.</p>
+  </div>
+
+  <section id="setup">
+    <h2><span class="n">1</span>Add credentials</h2>
+    <p>Set three environment variables before starting the agent. The phone number is in E.164 format. It is masked in logs and never stored in the database.</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span></div><pre class="code">export VONAGE_API_KEY=<span class="k">[YOUR KEY]</span>
+export VONAGE_API_SECRET=<span class="k">[YOUR SECRET]</span>
+export NIGHTWATCH_ONCALL_NUMBER=+4915100000000</pre></div>
+    <p>Check the connection with <code class="ic">nightwatch page doctor --online</code>. Set <code class="ic">NIGHTWATCH_VONAGE=0</code> to switch paging off again.</p>
+  </section>
+
+  <section id="approval">
+    <h2><span class="n">2</span>How an approval works</h2>
+    <ol>
+      <li><strong>Trigger.</strong> An ASK action is held and nothing runs yet.</li>
+      <li><strong>Deliver.</strong> A one-time code goes to the on-call phone by SMS. They can ask for a voice call instead.</li>
+      <li><strong>Verify.</strong> The code is entered in the local console.</li>
+      <li><strong>Grant or deny.</strong> A correct code runs the action. Wrong, expired or denied means it never runs, and the pending code is cancelled.</li>
+    </ol>
+    <p>If the phone can't be reached, the action can be approved in the local console instead, if <code class="ic">approval.local_fallback</code> is on. Every fallback approval is written to the audit log.</p>
+  </section>
+
+  <section id="pages">
+    <h2><span class="n">3</span>What a page says</h2>
+    <p>Pages are built from fixed templates. They contain a status word, the station name, an 8-character reference and redaction counts. Never log text, model output or anything taken from the log.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>When</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill pill-ask">HOLD</span></td><td><code class="ic">Nightwatch HOLD (bay-04): quarantine held (malware signature). Approve via Verify code or console. Ref 7c1e09ab. 2 PII local, 0B logs.</code></td></tr>
+          <tr><td><span class="pill pill-never">BLOCK</span></td><td><code class="ic">Nightwatch BLOCK (bay-04): policy blocked restart_service on protected target. Review needed. Ref 3fa2d610. 2 PII local, 0B logs.</code></td></tr>
+          <tr><td><span class="pill pill-never">ALERT</span></td><td><code class="ic">Nightwatch ALERT (bay-04): AI output rejected by guardrails; escalated safely. Review needed. Ref 91d0c2e4. 0 PII, 0B logs.</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Preview any page offline with <code class="ic">nightwatch page preview</code>.</p>
+  </section>
+
+  <section id="voice">
+    <h2><span class="n">4</span>Voice escalation</h2>
+    <p>If a BLOCK or CRITICAL page is not acknowledged within <code class="ic">escalation.voice</code> (5 minutes by default), Nightwatch calls the on-call phone with the same short message read aloud. Acknowledge from the local console or with <code class="ic">nightwatch page ack &lt;ref&gt;</code> to cancel the call.</p>
+    <p>For full Text-to-Speech via Vonage Voice API, also set <code class="ic">VONAGE_APPLICATION_ID</code>, <code class="ic">VONAGE_PRIVATE_KEY</code> (PEM path or content) and <code class="ic">VONAGE_VOICE_FROM</code>. If only API key and secret are set, Nightwatch falls back cleanly to a Verify v2 voice call.</p>
+  </section>
+
+  <section id="offline">
+    <h2>Offline and rate limits</h2>
+    <ul>
+      <li>When the uplink is down, pages queue on the box and go out as soon as it returns.</li>
+      <li>At most 6 pages an hour are sent, so a bad night doesn't flood the phone.</li>
+      <li>During quiet hours only HIGH and CRITICAL pages go out. The rest wait for the morning summary.</li>
+    </ul>
+  </section>
+
+  <div class="pager"><a href="policy.html"><small>Previous</small><span>Policy file</span></a><a class="next" href="reporting.html"><small>Next</small><span>Reporting and audit</span></a></div>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h4>On this page</h4>
+  <a href="#setup">Add credentials</a><a href="#approval">How an approval works</a><a href="#pages">What a page says</a><a href="#voice">Voice escalation</a><a href="#offline">Offline and rate limits</a>
+</aside>
+</div>
+</body>
+</html>

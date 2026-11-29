@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Partner Integrations Deep Dive · Nightwatch Blog</title>
+<meta name="description" content="How Nightwatch integrates distil labs, Google DeepMind Gemma 4, ClickHouse chDB, Vonage 2FA/SMS/Voice, and Aikido Security plus a lean MCP agent harness.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="../" aria-label="Nightwatch home">
+      <img src="../assets/img/logo.svg" alt="" width="30" height="30">
+      <span class="brand-name">Nightwatch</span>
+      <span class="brand-tag">Blog</span>
+    </a>
+    <div class="nav-links">
+      <a href="../#how">How it works</a>
+      <a href="../docs/">Docs</a>
+      <a href="./" aria-current="page">Blog</a>
+    </div>
+    <div class="nav-cta">
+      <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+    </div>
+  </nav>
+</header>
+
+<main class="article-wrap" id="main">
+  <div class="article-head">
+    <span class="crumbs"><a href="./">Blog</a> / Hackathon Partner Integrations</span>
+    <h1>Partner stack deep dive: distil labs, ClickHouse, Vonage &amp; Aikido</h1>
+    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>6 min read</span><span>·</span><span>Production Architecture &amp; MCP Harness</span></div>
+    <p class="lede">Nightwatch started as a hackathon project with one rule: only integrate a partner tool where it solves a genuine edge-operations problem. Here is exactly what each partner powers in the shipped agent.</p>
+  </div>
+
+  <div class="partner-grid">
+    <div class="partner-card">
+      <span class="pill pill-auto">DISTILLATION</span>
+      <h3>distil labs + Gemma 4</h3>
+      <p>Turns untuned sub-4B models into 90–97.5% offline specialists via teacher evaluation, targeted synthetic expansion, and LoRA distillation.</p>
+    </div>
+    <div class="partner-card">
+      <span class="pill pill-auto">EMBEDDED OLAP</span>
+      <h3>ClickHouse (chDB)</h3>
+      <p>In-process ClickHouse inside the Go binary for hash-chained audit logs, 90-day hourly Materialized Views, read-only SQL, and CSV exports.</p>
+    </div>
+    <div class="partner-card">
+      <span class="pill pill-ask">HUMAN IN THE LOOP</span>
+      <h3>Vonage 2FA, SMS &amp; Voice</h3>
+      <p>The only outbound channel: Verify v2 step-up approval, zero-PII GSM-7 store-and-forward paging, and Voice API TTS escalation.</p>
+    </div>
+    <div class="partner-card">
+      <span class="pill pill-never">DEVSECOPS</span>
+      <h3>Aikido Security + MCPs</h3>
+      <p>Shift-left SAST/secrets scanning via MCP, strict CSP hardening receipts, and a lean 3-MCP coding harness with zero ceremony.</p>
+    </div>
+  </div>
+
+  <section class="article-section">
+    <h2>1. distil labs &amp; Google DeepMind Gemma 4 (Local Specialists)</h2>
+    <p>Running a frontier model in the cloud violates both offline resilience and raw-log privacy. Running an untuned small model on the box fails accuracy (<code class="ic">gemma4:e2b</code> fast mode hits just <code class="ic">2.5%</code> on our held-out test set).</p>
+    <p>Using <code class="ic">distil</code> CLI across three disciplined rounds ($7.28 total net cash), we ran teacher ceiling checks (<code class="ic">zai.glm-5.3-low-thinking</code>, <code class="ic">Claude Opus 5.5</code>, <code class="ic">Qwen3.8-2.4T</code>), expanded 36 seeds into 1,513 deterministically validated single-turn training rows (covering concurrent uploads, German/JSON/CEF logs, and prompt injections), and trained four student specialists:</p>
+    <ul>
+      <li><strong><code class="ic">nightwatch-gemma4-e2b</code> (3.46 GB Q5_K_M):</strong> Merged PEFT LoRA adapter + <code class="ic">llama.cpp</code> text-only quantization (stripping unused vision/audio towers), achieving <strong>97.5%</strong> held-out accuracy at <strong>203 ms</strong> median latency.</li>
+      <li><strong>Pareto fleet options:</strong> <code class="ic">Qwen3.5-2B</code> (1.35 GB, 95.0%, tying Claude Opus 5.5 on hardened val), <code class="ic">Qwen3.5-0.8B</code> (774 MB, 92.5%), and <code class="ic">Qwen3-0.6B</code> (610 MB, 90.0%, 104 ms).</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>2. ClickHouse via <code class="ic">chDB</code> (Serverless Offline Audit &amp; Analytics)</h2>
+    <p>Operators need morning summaries, policy replay (<code class="ic">nightwatch policy test --since 24h</code>), tamper-evident audit chains, and ad-hoc SQL — without running a separate database server on an edge box.</p>
+    <ul>
+      <li><strong>Embedded via <code class="ic">chdb-go/v2</code>:</strong> Loads <code class="ic">libchdb.so</code> in-process from <code class="ic">~/.nightwatch/lib/</code> with <code class="ic">CGO_ENABLED=0</code>.</li>
+      <li><strong>Production ClickHouse features on local disk:</strong> <code class="ic">triage</code> uses <code class="ic">MergeTree()</code> partitioned by <code class="ic">toYYYYMM(ts)</code>, <code class="ic">LowCardinality(String)</code> enums, and <code class="ic">Map(LowCardinality(String), UInt32)</code> for per-category PII redaction counts.</li>
+      <li><strong>90-day hourly rollups:</strong> <code class="ic">mv_triage_rollups_hourly</code> feeds an <code class="ic">AggregatingMergeTree()</code> table (<code class="ic">countState</code>, <code class="ic">sumState</code>, <code class="ic">quantilesState(0.5, 0.95)</code>, <code class="ic">sumMapState</code>) with automatic <code class="ic">TTL hour_bucket + INTERVAL 90 DAY</code>.</li>
+      <li><strong>Tamper-evident hash chain:</strong> Every <code class="ic">triage</code> row links <code class="ic">prev_hash → hash</code> (SHA-256 over canonical decision &amp; redaction fields), verified by <code class="ic">nightwatch audit verify</code>.</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>3. Vonage: Lock It Down with 2FA, Zero-PII SMS &amp; Voice Escalation</h2>
+    <p>Vonage is strictly opt-in and outbound-only (zero inbound webhooks or open ports). It implements three real operational flows in <code class="ic">internal/vonage</code>:</p>
+    <ul>
+      <li><strong>4-step Verify v2 2FA (<code class="ic">ASK</code> lane):</strong> <code class="ic">quarantine_upload</code> pauses → operator requests a 6-digit SMS code (<code class="ic">POST /v2/verify</code>) or clicks <em>Call me instead</em> (<code class="ic">/next_workflow</code>) → enters code in the local console → approved runs simulation; denied or locally approved calls <code class="ic">DELETE /v2/verify/{id}</code> automatically so delayed voice fallbacks never fire.</li>
+      <li><strong>Zero-PII single-septet GSM-7 SMS outbox:</strong> Fixed closed templates (&le;160 chars, 0 bytes of raw logs) guarded by our RE2 redactor. Persisted in ClickHouse <code class="ic">outbox</code> with durable <code class="ic">sending</code> reservations (crash or ambiguous 5xx marks <code class="ic">unconfirmed</code> and never duplicates SMS), exponential retry backoff for offline uplinks, max 6 pages/hour, and quiet-hours deferral (<code class="ic">22:00-07:00</code>).</li>
+      <li><strong>Outbound Voice API TTS on unacknowledged <code class="ic">BLOCK</code>/<code class="ic">CRITICAL</code>:</strong> Starts a configurable timer (<code class="ic">escalation.voice</code>, default 5m). Operators can cancel it via the console or <code class="ic">nightwatch page ack &lt;ref&gt;</code>. If unacknowledged, Nightwatch signs an RS256 JWT (stdlib <code class="ic">crypto/rsa</code>) and calls <code class="ic">POST /v1/calls</code> with an NCCO <code class="ic">talk</code> action — gracefully falling back to Verify v2 voice-only when only API key/secret are configured.</li>
+    </ul>
+  </section>
+
+  <section class="article-section">
+    <h2>4. Aikido Security &amp; Lean MCP Agent Harness</h2>
+    <p>Security wasn't bolted on at the end — Aikido findings directly shaped our architecture across development cycles:</p>
+    <ul>
+      <li><strong>XSS elimination &amp; strict CSP:</strong> Every HTML page and the embedded Go console use text-node DOM construction only (zero <code class="ic">innerHTML</code>), zero inline scripts or styles, native <code class="ic">&lt;progress&gt;</code> meters, and strict <code class="ic">Content-Security-Policy</code> headers.</li>
+      <li><strong>Outbox &amp; Verify durability hardening:</strong> Deep Review findings led to durable pre-send <code class="ic">sending</code> reservations, <code class="ic">unconfirmed</code> non-resend semantics, ClickHouse restart rehydration, and remote Verify cancellation on reject/fallback.</li>
+      <li><strong>Lean 3-MCP agent harness (<code class="ic">.mcp.json</code>):</strong> Coding agents inside <code class="ic">nightwatch-agent</code> have native access to three official MCP servers without overengineering:
+        <ol>
+          <li><code class="ic">aikido</code> (<code class="ic">@aikidosec/mcp</code>) — SAST, secrets, and dependency scans on changed files.</li>
+          <li><code class="ic">vonage-docs</code> (<code class="ic">documentation-mcp.vonage.dev/mcp</code>) — live Verify v2, SMS, and Voice API docs (read-only, zero spend).</li>
+          <li><code class="ic">clickhouse-chdb</code> (<code class="ic">mcp-clickhouse</code> with <code class="ic">CHDB_ENABLED=true</code>) — read-only inspection of <code class="ic">~/.nightwatch/audit</code>.</li>
+        </ol>
+      </li>
+      <li>Paired with three tiny repo hooks (<code class="ic">branch-guard.sh</code>, <code class="ic">secret-guard.sh</code> via <code class="ic">gitleaks stdin</code>, <code class="ic">gofmt-hook.sh</code>) and <code class="ic">task ci</code>.</li>
+    </ul>
+  </section>
+
+  <div class="pager">
+    <a href="architecture.html"><small>Previous post</small><span>Inside Nightwatch architecture</span></a>
+    <a class="next" href="../docs/quickstart.html"><small>Try it yourself</small><span>5-minute Quickstart</span></a>
+  </div>
+</main>
+</body>
+</html>

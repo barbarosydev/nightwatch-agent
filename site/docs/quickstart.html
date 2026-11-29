@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Quickstart · Nightwatch docs</title>
+<meta name="description" content="Install Nightwatch, watch it handle simulated station faults, then point it at a real log.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="docs-wrap nav">
+    <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
+    <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+  </div>
+</header>
+
+<div class="docs-wrap">
+<nav class="docs-nav" aria-label="Docs">
+  <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html" aria-current="page">Quickstart</a></div>
+  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+</nav>
+
+<main class="doc" id="main">
+  <div class="doc-head">
+    <span class="crumbs">Getting started / Quickstart</span>
+    <h1>Quickstart</h1>
+    <p class="lede muted">Install the agent, watch it handle simulated station faults, then point it at a real log. About five minutes.</p>
+  </div>
+
+  <div class="card card-pad stack-sm">
+    <strong>Before you start</strong>
+    <div class="reqs"><span>macOS (Apple Silicon) or Linux</span><span>Ollama running on 127.0.0.1</span><span>610 MB–3.5 GB free disk for the model</span><span>No accounts, no API keys</span></div>
+  </div>
+
+  <section id="install">
+    <h2><span class="n">1</span>Install the agent</h2>
+    <p>The installer installs <code class="ic">nightwatch</code> and the embedded ClickHouse library into <code class="ic">~/.nightwatch</code>, symlinks <code class="ic">nightwatch</code> onto your <code class="ic">PATH</code> (<code class="ic">/opt/homebrew/bin</code>, <code class="ic">/usr/local/bin</code>, or <code class="ic">~/.local/bin</code>), and registers the specialist model that fits your RAM.</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-install">Copy</button></div><pre class="code" id="c-install">curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh</pre></div>
+    <p>Want a smaller model tier (<code class="ic">balanced</code>, <code class="ic">small</code>, or <code class="ic">tiny</code>) or an offline local install? See <a href="models.html">Models &amp; setup</a>.</p>
+  </section>
+
+  <section id="doctor">
+    <h2><span class="n">2</span>Check the box is ready</h2>
+    <p>Doctor confirms the binary is on your <code class="ic">PATH</code>, and checks Ollama, the specialist model, the embedded database, and your policy file before anything runs.</p>
+    <div class="card code-card"><pre class="code"><span class="p">$</span> nightwatch doctor
+<span class="g">ok</span>   ollama      127.0.0.1:11434
+<span class="g">ok</span>   model       nightwatch-gemma4-e2b (3.46 GB)
+<span class="g">ok</span>   database    ~/.nightwatch/audit (ClickHouse, embedded)
+<span class="g">ok</span>   policy      ~/.nightwatch/policy.yaml (default)
+<span class="k">off</span>  paging      no Vonage credentials, offline only</pre></div>
+  </section>
+
+  <section id="simulate">
+    <h2><span class="n">3</span>Watch the simulator</h2>
+    <p>The simulator streams calm station heartbeats and injects one fault every 60 seconds by default — mostly routine <span class="pill pill-auto">AUTO</span> recoveries (~85%) with rare <span class="pill pill-ask">ASK</span> or <span class="pill pill-never">NEVER</span> escalations (~15%) so it never floods your phone.</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-sim">Copy</button></div><pre class="code" id="c-sim">nightwatch run --simulator</pre></div>
+    <div class="card code-card"><pre class="code"><span class="p">02:14:03</span> burst  bay-sim   7 lines, root at line 3
+<span class="p">02:14:03</span> <span class="g">AUTO</span>   free_disk(mount="/var/spool/offload")      198 ms
+<span class="p">04:12:02</span> <span class="k">ASK</span>    quarantine_upload(file_id="bundle-91c0")   205 ms  held
+<span class="p">05:05:02</span> <span class="r">BLOCK</span>  restart_service(service="sshd")           189 ms  escalated</pre></div>
+    <p>Prefer zero automatic faults while testing approvals? Pass <code class="ic">--interval 0</code> (manual console injection only), or click <strong>Pause auto-faults</strong> in the console header.</p>
+  </section>
+
+  <section id="console">
+    <h2><span class="n">4</span>Open the local console</h2>
+    <p>While it runs, the console at <code class="ic">http://127.0.0.1:8000</code> shows live decisions, pending 2FA approvals, the 24-hour report, and a read-only ClickHouse SQL explorer. It loads nothing from the internet.</p>
+    <figure class="card clip console-shot"><img src="../assets/img/console-preview.png" alt="Nightwatch local console at 127.0.0.1:8000 showing live station log stream, root-cause decision JSON, guardrail checks, and policy lane" width="1440" height="900"></figure>
+  </section>
+
+  <section id="real">
+    <h2><span class="n">5</span>Point it at a real log</h2>
+    <p>Give it a file to follow (or <code class="ic">--source -</code> to pipe from <code class="ic">journalctl -f</code>) and a station name. Start with <code class="ic">--dry-run</code> to inspect decisions without acting on them.</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-real">Copy</button></div><pre class="code" id="c-real">nightwatch run --source /var/log/offload.log --station bay-04 --dry-run</pre></div>
+  </section>
+
+  <section id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code class="ic">nightwatch: command not found</code></td><td>On macOS/Linux without a writable standard bin directory, the installer appends <code class="ic">~/.nightwatch/bin</code> to your shell profile. Open a new terminal or run <code class="ic">export PATH="$HOME/.nightwatch/bin:$PATH"</code> (or symlink into <code class="ic">/opt/homebrew/bin/nightwatch</code>).</td></tr>
+          <tr><td><code class="ic">ollama unreachable at 127.0.0.1:11434</code></td><td>Start Ollama (<code class="ic">ollama serve</code> or open the Ollama macOS app), then re-run <code class="ic">nightwatch doctor</code>.</td></tr>
+          <tr><td><code class="ic">libchdb.so not found</code></td><td>Re-run <code class="ic">install.sh --skip-model</code> to fetch the platform ClickHouse shared library into <code class="ic">~/.nightwatch/lib/libchdb.so</code>.</td></tr>
+          <tr><td>Port <code class="ic">8000</code> already in use</td><td>Start with <code class="ic">nightwatch run --simulator --addr 127.0.0.1:8080</code> (or <code class="ic">--no-ui</code> for headless mode).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="callout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><p>Nothing leaves the machine by default. SMS and voice paging stay off until you add Vonage credentials, and even then pages carry no log text.</p></div>
+
+  <section id="next">
+    <h2>Next steps</h2>
+    <div class="next-grid">
+      <a class="next-card" href="models.html"><strong>Pick a model tier</strong><span>Compare 610 MB to 3.46 GB specialists and offline bundles.</span></a>
+      <a class="next-card" href="policy.html"><strong>Write your policy</strong><span>Decide what runs on its own and what needs a human.</span></a>
+      <a class="next-card" href="escalation.html"><strong>Set up SMS and voice</strong><span>Approve risky actions with a code from your phone.</span></a>
+      <a class="next-card" href="reporting.html"><strong>Query your reports</strong><span>SQL over every decision, right on the box.</span></a>
+    </div>
+  </section>
+
+  <div class="pager"><a href="./"><small>Previous</small><span>Introduction</span></a><a class="next" href="models.html"><small>Next</small><span>Models &amp; setup</span></a></div>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h4>On this page</h4>
+  <a href="#install">Install the agent</a><a href="#doctor">Check the box is ready</a><a href="#simulate">Watch the simulator</a><a href="#console">Open the local console</a><a href="#real">Point it at a real log</a><a href="#troubleshooting">Troubleshooting</a><a href="#next">Next steps</a>
+</aside>
+</div>
+</body>
+</html>

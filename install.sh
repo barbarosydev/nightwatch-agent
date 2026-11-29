@@ -182,12 +182,59 @@ if [ "$OS" = "darwin" ] && command -v codesign >/dev/null 2>&1; then
   codesign -f -s - "$LIB_DIR/libchdb.so" >/dev/null 2>&1 || true
 fi
 
-# 3. Symlink onto PATH when /usr/local/bin is writable.
-if [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
-  ln -sf "$BIN_DIR/nightwatch" /usr/local/bin/nightwatch
-  echo "ok  linked /usr/local/bin/nightwatch -> $BIN_DIR/nightwatch"
-else
-  echo "note add to your shell profile: export PATH=\"$BIN_DIR:\$PATH\""
+# 3. Expose `nightwatch` directly on PATH (symlink into a writable PATH dir, or update shell profile).
+in_path() {
+  case ":${PATH:-}:" in
+    *":$1:"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+LINKED_BIN=""
+if [ "${NIGHTWATCH_NO_PATH_LINK:-0}" != "1" ]; then
+  if in_path "$BIN_DIR"; then
+    LINKED_BIN="$BIN_DIR/nightwatch"
+    echo "ok  $BIN_DIR is already on PATH"
+  else
+    for cand in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/bin"; do
+      if in_path "$cand"; then
+        if [ ! -d "$cand" ] && [ "$cand" = "$HOME/.local/bin" ]; then
+          mkdir -p "$cand" 2>/dev/null || true
+        fi
+        if [ -d "$cand" ] && [ -w "$cand" ]; then
+          ln -sf "$BIN_DIR/nightwatch" "$cand/nightwatch"
+          LINKED_BIN="$cand/nightwatch"
+          echo "ok  linked $LINKED_BIN -> $BIN_DIR/nightwatch"
+          break
+        fi
+      fi
+    done
+  fi
+
+  if [ -z "$LINKED_BIN" ]; then
+    RC_FILE=""
+    case "${SHELL:-}" in
+      */zsh)  RC_FILE="$HOME/.zshrc" ;;
+      */bash)
+        if [ "$OS" = "darwin" ] && [ -f "$HOME/.bash_profile" ]; then
+          RC_FILE="$HOME/.bash_profile"
+        else
+          RC_FILE="$HOME/.bashrc"
+        fi
+        ;;
+      *)      RC_FILE="$HOME/.profile" ;;
+    esac
+    PATH_LINE="export PATH=\"$BIN_DIR:\$PATH\""
+    if [ -n "$RC_FILE" ]; then
+      if [ ! -f "$RC_FILE" ] || ! grep -Fq "$BIN_DIR" "$RC_FILE" 2>/dev/null; then
+        printf '\n# Nightwatch CLI\n%s\n' "$PATH_LINE" >> "$RC_FILE"
+        echo "ok  added $BIN_DIR to $RC_FILE"
+      fi
+      echo "note run 'export PATH=\"$BIN_DIR:\$PATH\"' or open a new terminal to use 'nightwatch'"
+    else
+      echo "note add to your shell profile: $PATH_LINE"
+    fi
+  fi
 fi
 
 # 4. Register specialist model in local Ollama (if installed and not skipped).

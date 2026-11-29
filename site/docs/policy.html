@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Policy file · Nightwatch docs</title>
+<meta name="description" content="Decide what Nightwatch may fix on its own, what needs a human code, and what it must never touch.">
+<meta name="theme-color" content="#0A0F1E">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/css/site.css">
+<script src="../assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="docs-wrap nav">
+    <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
+    <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+  </div>
+</header>
+
+<div class="docs-wrap">
+<nav class="docs-nav" aria-label="Docs">
+  <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
+  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html" aria-current="page">Policy file</a><a href="escalation.html">SMS and voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+</nav>
+
+<main class="doc" id="main">
+  <div class="doc-head">
+    <span class="crumbs">Configure / Policy file</span>
+    <h1>Policy file</h1>
+    <p class="lede muted">The model proposes one action. The policy decides whether it runs. It lives at <code class="ic">~/.nightwatch/policy.yaml</code> and is read on every decision.</p>
+  </div>
+
+  <section id="lanes">
+    <h2>Three lanes</h2>
+    <div class="stack-sm">
+      <div class="card lane"><span class="pill pill-auto">AUTO</span><div><strong>Runs on its own</strong><span class="d">The action runs right away and is logged. Nobody is paged.</span></div></div>
+      <div class="card lane"><span class="pill pill-ask">ASK</span><div><strong>Waits for a human code</strong><span class="d">The action is held. The on-call phone gets a one-time code; it runs only after the code is entered.</span></div></div>
+      <div class="card lane"><span class="pill pill-never">NEVER</span><div><strong>Blocked and escalated</strong><span class="d">The action is refused and the on-call person is paged instead.</span></div></div>
+    </div>
+    <p><code class="ic">escalate</code> and <code class="ic">ignore</code> are always allowed, because they never change the host.</p>
+  </section>
+
+  <section id="builder">
+    <h2>Build a policy</h2>
+    <p>Set a lane for each tool and the YAML updates. Copy it into <code class="ic">~/.nightwatch/policy.yaml</code>.</p>
+    <div class="builder" id="policy-builder">
+      <div class="builder-main">
+        <div class="card clip">
+          <div class="card-head"><span class="card-title">Actions</span><span class="row gap-8"><span class="pill pill-auto">AUTO <span id="count-auto">3</span></span><span class="pill pill-ask">ASK <span id="count-ask">1</span></span><span class="pill pill-never">NEVER <span id="count-never">0</span></span></span></div>
+          <div class="tool-row"><div class="tool-info"><code>restart_service</code><span>Restart an allowed user-space service</span></div><div class="seg" role="group" aria-label="restart_service lane" data-tool="restart_service"><button type="button" data-lane="auto" aria-pressed="true">AUTO</button><button type="button" data-lane="ask" aria-pressed="false">ASK</button><button type="button" data-lane="never" aria-pressed="false">NEVER</button></div></div>
+          <div class="tool-row"><div class="tool-info"><code>free_disk</code><span>Clear an allowed spool, temp or cache mount</span></div><div class="seg" role="group" aria-label="free_disk lane" data-tool="free_disk"><button type="button" data-lane="auto" aria-pressed="true">AUTO</button><button type="button" data-lane="ask" aria-pressed="false">ASK</button><button type="button" data-lane="never" aria-pressed="false">NEVER</button></div></div>
+          <div class="tool-row"><div class="tool-info"><code>retry_upload</code><span>Retry a stalled or failed upload bundle</span></div><div class="seg" role="group" aria-label="retry_upload lane" data-tool="retry_upload"><button type="button" data-lane="auto" aria-pressed="true">AUTO</button><button type="button" data-lane="ask" aria-pressed="false">ASK</button><button type="button" data-lane="never" aria-pressed="false">NEVER</button></div></div>
+          <div class="tool-row"><div class="tool-info"><code>quarantine_upload</code><span>Move a suspicious upload into quarantine</span></div><div class="seg" role="group" aria-label="quarantine_upload lane" data-tool="quarantine_upload"><button type="button" data-lane="auto" aria-pressed="false">AUTO</button><button type="button" data-lane="ask" aria-pressed="true">ASK</button><button type="button" data-lane="never" aria-pressed="false">NEVER</button></div></div>
+        </div>
+        <div class="card card-pad stack-sm">
+          <div class="setting"><div><strong class="small">SMS to on-call</strong><span class="tiny">Codes for ASK, pages for NEVER</span></div><button class="switch" id="sms-switch" type="button" aria-pressed="true" aria-label="SMS to on-call"></button></div>
+          <div class="stack-sm">
+            <span class="small">Voice call if unacknowledged</span>
+            <div class="seg wide" id="voice-seg" role="group" aria-label="Voice call delay"><button type="button" data-voice="off" aria-pressed="false">Off</button><button type="button" data-voice="2m" aria-pressed="false">2 min</button><button type="button" data-voice="5m" aria-pressed="true">5 min</button><button type="button" data-voice="15m" aria-pressed="false">15 min</button></div>
+          </div>
+          <div class="stack-sm">
+            <span class="small">Protected services</span>
+            <div class="chips"><span class="chip">sshd</span><span class="chip">systemd</span><span class="chip">kernel</span><span class="chip">firewalld</span><span class="chip">auditd</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="builder-yaml">
+        <div class="card-head"><span class="card-meta">policy.yaml · live preview</span><button class="copy" type="button" data-copy="policy-yaml">Copy</button></div>
+        <pre class="code" id="policy-yaml"># Nightwatch policy · bay-04
+version: 1
+
+auto:
+  restart_service: [upload-agent, tls-tunnel, av-scanner, sync-worker]
+  free_disk:       [/var/spool/, /tmp, /var/tmp, /mnt/offload-cache]
+  retry_upload:    true
+
+ask:
+  quarantine_upload: true
+
+never:
+  services: [sshd, systemd, kernel, firewalld, auditd]
+  mounts:   [/, /boot, /etc, /usr]
+
+escalation:
+  sms:   on-call-primary
+  voice: after 5m unacknowledged
+  approval:
+    local_fallback: true</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="example">
+    <h2>Full example</h2>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">~/.nightwatch/policy.yaml</span><button class="copy" type="button" data-copy="c-policy">Copy</button></div>
+<pre class="code" id="c-policy">version: 1
+
+auto:
+  restart_service: [upload-agent, tls-tunnel, av-scanner, sync-worker]
+  free_disk:       [/var/spool/, /tmp, /var/tmp, /mnt/offload-cache]
+  retry_upload:    true
+
+ask:
+  quarantine_upload: true
+
+never:
+  services: [sshd, systemd, systemd-journald, kernel, firewalld, auditd]
+  mounts:   [/, /boot, /etc, /usr]
+
+escalation:
+  sms:         on-call-primary
+  voice:       after 5m unacknowledged
+  quiet_hours: 22:00-07:00
+  approval:
+    local_fallback: true</pre></div>
+  </section>
+
+  <section id="fields">
+    <h2>Fields</h2>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Key</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code class="ic">auto.restart_service</code></td><td>Services that may be restarted without asking. Anything not listed is escalated.</td></tr>
+          <tr><td><code class="ic">auto.free_disk</code></td><td>Mount prefixes that may be cleaned without asking.</td></tr>
+          <tr><td><code class="ic">auto.retry_upload</code></td><td><code class="ic">true</code> to retry uploads automatically.</td></tr>
+          <tr><td><code class="ic">ask.*</code></td><td>Tools that wait for a one-time code before they run.</td></tr>
+          <tr><td><code class="ic">never.services</code></td><td>Protected services. Always blocked, even if also listed under <code class="ic">auto</code>.</td></tr>
+          <tr><td><code class="ic">never.mounts</code></td><td>Protected mounts. Never cleaned.</td></tr>
+          <tr><td><code class="ic">escalation.voice</code></td><td>Call the on-call phone if a page is not acknowledged in time. <code class="ic">off</code> to disable.</td></tr>
+          <tr><td><code class="ic">escalation.quiet_hours</code></td><td>Only HIGH and CRITICAL pages go out during this window.</td></tr>
+          <tr><td><code class="ic">escalation.approval.local_fallback</code></td><td>Allow approval from the local console when the phone can't be reached. Audited.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="test">
+    <h2>Check and test</h2>
+    <p>Validate the file, then replay last night's incidents against it to see what would have changed.</p>
+    <div class="card code-card"><pre class="code"><span class="p">$</span> nightwatch policy check
+<span class="g">ok</span>  policy.yaml valid · 4 tools · 6 protected services
+<span class="p">$</span> nightwatch policy test --since 24h
+88 incidents replayed · 2 would change lane · 0 protected targets touched</pre></div>
+  </section>
+
+  <div class="pager"><a href="models.html"><small>Previous</small><span>Models &amp; setup</span></a><a class="next" href="escalation.html"><small>Next</small><span>SMS and voice</span></a></div>
+</main>
+
+<aside class="toc" aria-label="On this page">
+  <h4>On this page</h4>
+  <a href="#lanes">Three lanes</a><a href="#builder">Build a policy</a><a href="#example">Full example</a><a href="#fields">Fields</a><a href="#test">Check and test</a>
+</aside>
+</div>
+</body>
+</html>
