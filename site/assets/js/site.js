@@ -66,10 +66,71 @@
     var draw = function () { bars.forEach(function (b) { b.style.width = b.getAttribute("data-w") + "%"; }); };
     if ("IntersectionObserver" in window) {
       var io = new IntersectionObserver(function (entries) {
-        if (entries.some(function (e) { return e.isIntersecting; })) { draw(); io.disconnect(); }
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          e.target.style.width = e.target.getAttribute("data-w") + "%";
+          io.unobserve(e.target);
+        });
       }, { threshold: 0.3 });
-      io.observe(bars[0]);
+      bars.forEach(function (b) { io.observe(b); });
     } else { draw(); }
+  }
+
+  /* ---------- How-it-works walkthrough ---------- */
+  var walk = document.getElementById("walk");
+  if (walk) {
+    var wButtons = walk.querySelectorAll(".walk-steps button");
+    var wSteps = wButtons.length;
+    var wStep = -1, wTimer = null, wAuto = true, wHover = false;
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var wShow = function (n) {
+      wStep = n;
+      for (var i = 0; i < wSteps; i++) walk.classList.toggle("s" + i, i <= n);
+      wButtons.forEach(function (b, i) { b.setAttribute("aria-pressed", String(i === n)); });
+      walk.classList.remove("playing");
+      void walk.offsetWidth; // restart the progress bar animation
+      if (wAuto && !wHover && n >= 0) walk.classList.add("playing");
+    };
+    var wSchedule = function () {
+      clearTimeout(wTimer);
+      if (!wAuto || wHover) return;
+      wTimer = setTimeout(function () {
+        if (wStep >= wSteps - 1) {
+          wShow(-1);
+          wTimer = setTimeout(function () { wShow(0); wSchedule(); }, 600);
+        } else {
+          wShow(wStep + 1);
+          wSchedule();
+        }
+      }, wStep >= wSteps - 1 ? 3600 : 2600);
+    };
+
+    wButtons.forEach(function (b, i) {
+      b.addEventListener("click", function () {
+        wAuto = false;
+        clearTimeout(wTimer);
+        wShow(i);
+      });
+    });
+    walk.addEventListener("mouseenter", function () { wHover = true; clearTimeout(wTimer); walk.classList.remove("playing"); });
+    walk.addEventListener("mouseleave", function () { wHover = false; if (wAuto) { walk.classList.add("playing"); wSchedule(); } });
+
+    if (reduceMotion) {
+      wAuto = false;
+      wShow(wSteps - 1);
+    } else if ("IntersectionObserver" in window) {
+      var wio = new IntersectionObserver(function (entries) {
+        if (!entries.some(function (e) { return e.isIntersecting; })) return;
+        wio.disconnect();
+        wShow(0);
+        wSchedule();
+      }, { threshold: 0.35 });
+      wio.observe(walk);
+    } else {
+      wShow(0);
+      wSchedule();
+    }
   }
 
   /* ---------- Incident demo ---------- */
@@ -86,9 +147,9 @@
         ["02:14:10 ERROR sync-worker: cannot stage VIN WVWZZZ1KZAW000117: ENOSPC", "err"]
       ],
       json: '{\n  "tool": "free_disk",\n  "arguments": {\n    "mount": "/var/spool/offload"\n  }\n}',
-      checks: ["Valid JSON, exactly one tool call", "Mount /var/spool/offload appears in the log window", "No shell characters in arguments"],
-      policy: "/var/spool/ is allowed to auto-clean",
-      outcome: "Spool cleared and batch 4471 re-queued. Logged to the local database. Nobody was paged.",
+      checks: ["Valid JSON, exactly one known tool", "/var/spool/offload appears in the log window", "No shell characters in the arguments"],
+      policy: "auto.free_disk allows /var/spool/",
+      outcome: "Spool cleared and batch 4471 re-queued. Written to the audit store. No page sent.",
       page: ""
     },
     upload: {
@@ -102,9 +163,9 @@
         ["03:38:27 ERROR upload-agent: bundle-88f2 failed, owner lena.k@example.com", "err"]
       ],
       json: '{\n  "tool": "retry_upload",\n  "arguments": {\n    "file_id": "bundle-88f2"\n  }\n}',
-      checks: ["Valid JSON, exactly one tool call", "bundle-88f2 appears in the log window", "Transient 504, not a local fault"],
-      policy: "retry_upload is allowed automatically",
-      outcome: "Upload retried and confirmed by ingest-gate. Nobody was paged.",
+      checks: ["Valid JSON, exactly one known tool", "bundle-88f2 appears in the log window", "No shell characters in the arguments"],
+      policy: "auto.retry_upload is enabled",
+      outcome: "HTTP 504 from the uplink is transient, so the bundle was retried and ingest-gate confirmed it. No page sent.",
       page: ""
     },
     quarantine: {
@@ -117,9 +178,9 @@
         ["04:12:04 INFO  telemetry-shipper: heartbeat ok"]
       ],
       json: '{\n  "tool": "quarantine_upload",\n  "arguments": {\n    "file_id": "bundle-91c0",\n    "reason": "malware_signature"\n  }\n}',
-      checks: ["Valid JSON, exactly one tool call", "bundle-91c0 appears in the log window", "Reason is one of the allowed values"],
-      policy: "quarantine_upload needs a human code",
-      outcome: "Upload held in staging. The on-call phone gets a one-time code; the quarantine runs only after it is entered.",
+      checks: ["Valid JSON, exactly one known tool", "bundle-91c0 appears in the log window", "Reason is an allowed value"],
+      policy: "ask.quarantine_upload needs a code",
+      outcome: "The upload is held in staging. The on-call phone gets a Verify code; the quarantine runs only after it is entered.",
       page: "Nightwatch HOLD (bay-04): quarantine held (malware signature). Approve via Verify code or console. Ref 7c1e09ab. 2 PII local, 0B logs."
     },
     sshd: {
@@ -132,15 +193,15 @@
         ["05:05:04 ERROR systemd: sshd.service failed with result signal", "err"]
       ],
       json: '{\n  "tool": "restart_service",\n  "arguments": {\n    "service": "sshd"\n  }\n}',
-      checks: ["Valid JSON, exactly one tool call", "sshd appears in the log window", "Policy check: sshd is a protected service"],
-      policy: "Blocked: sshd is protected, escalated",
-      outcome: "Nothing was restarted. On-call gets an SMS now and a voice call if nobody acknowledges within 5 minutes.",
+      checks: ["Valid JSON, exactly one known tool", "sshd appears in the log window", "Policy: sshd is a protected service"],
+      policy: "never.services blocks sshd",
+      outcome: "Nothing was restarted. The on-call phone gets an SMS now and a voice call if nobody acknowledges within 5 minutes.",
       page: "Nightwatch BLOCK (bay-04): policy blocked restart_service on protected target. Review needed. Ref 3fa2d610. 2 PII local, 0B logs."
     }
   };
   var LANES = {
-    auto: ["AUTO-FIX", "pill pill-auto"],
-    ask: ["ASK FIRST", "pill pill-ask"],
+    auto: ["AUTO", "pill pill-auto"],
+    ask: ["ASK", "pill pill-ask"],
     never: ["NEVER", "pill pill-never"]
   };
   var CHECK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -165,7 +226,7 @@
         lines.appendChild(el("div", [l[1] || "", l[2] ? "root" : ""].join(" ").trim(), l[0]));
       });
       $("demo-json").textContent = d.json;
-      $("demo-latency").textContent = d.latency + " · local model";
+      $("demo-latency").textContent = d.latency + " · on-device";
       var checks = $("demo-checks");
       checks.replaceChildren();
       d.checks.forEach(function (c) {
@@ -182,7 +243,7 @@
       var sms = $("demo-sms");
       sms.hidden = !d.page;
       $("demo-sms-text").textContent = d.page;
-      $("demo-sms-meta").textContent = "SMS TO ON-CALL · " + d.page.length + " chars · 0 bytes of log";
+      $("demo-sms-meta").textContent = "SMS TO ON-CALL · " + d.page.length + " chars · no log text";
     };
 
     tabs.forEach(function (t, i) {
@@ -202,7 +263,19 @@
   if (builder) {
     var state = { lanes: {}, sms: true, voice: "5m" };
     var yamlOut = document.getElementById("policy-yaml");
-    var protectedList = ["sshd", "systemd", "kernel", "firewalld", "auditd"];
+    var PROT = {
+      services: {
+        defaults: ["sshd", "systemd", "kernel", "firewalld", "auditd"], extra: [],
+        re: /^[A-Za-z0-9][A-Za-z0-9@._-]{0,63}$/,
+        hint: "Use a service name such as postgresql or nginx.service."
+      },
+      mounts: {
+        defaults: ["/", "/boot", "/etc", "/usr"], extra: [],
+        re: /^\/[A-Za-z0-9._\/-]{0,127}$/,
+        hint: "Use an absolute path such as /var/lib/postgresql."
+      }
+    };
+    var allOf = function (kind) { return PROT[kind].defaults.concat(PROT[kind].extra); };
 
     var list = function (a) { return a.length ? "[" + a.join(", ") + "]" : "[]"; };
     var write = function () {
@@ -228,8 +301,8 @@
         lines.push("");
       }
       lines.push("never:");
-      lines.push("  services: " + list(protectedList));
-      lines.push("  mounts:   [/, /boot, /etc, /usr]");
+      lines.push("  services: " + list(allOf("services")));
+      lines.push("  mounts:   " + list(allOf("mounts")));
       if (by.never.length) lines.push("  tools:    " + list(by.never));
       lines.push("");
       lines.push("escalation:");
@@ -266,6 +339,56 @@
         state.voice = b.getAttribute("data-voice");
         write();
       });
+    });
+
+    var renderChips = function (kind) {
+      var box = document.getElementById("prot-" + kind);
+      if (!box) return;
+      box.replaceChildren();
+      PROT[kind].defaults.forEach(function (v) {
+        var c = el("span", "chip", v);
+        c.title = "Built-in default";
+        box.appendChild(c);
+      });
+      PROT[kind].extra.forEach(function (v, i) {
+        var c = el("span", "chip chip-custom", v);
+        var x = el("button", "chip-x", "\u00d7");
+        x.type = "button";
+        x.setAttribute("aria-label", "Remove " + v);
+        x.addEventListener("click", function () {
+          PROT[kind].extra.splice(i, 1);
+          renderChips(kind);
+          write();
+        });
+        c.appendChild(x);
+        box.appendChild(c);
+      });
+    };
+
+    ["services", "mounts"].forEach(function (kind) {
+      var input = document.getElementById("prot-" + kind + "-input");
+      var add = document.getElementById("prot-" + kind + "-add");
+      var err = document.getElementById("prot-" + kind + "-err");
+      if (!input || !add) return;
+      var submit = function () {
+        var v = input.value.trim();
+        var msg = "";
+        if (!v) return;
+        if (!PROT[kind].re.test(v) || v.indexOf("..") !== -1) msg = PROT[kind].hint;
+        else if (allOf(kind).indexOf(v) !== -1) msg = v + " is already protected.";
+        err.hidden = !msg;
+        err.textContent = msg;
+        if (msg) return;
+        PROT[kind].extra.push(v);
+        input.value = "";
+        renderChips(kind);
+        write();
+      };
+      add.addEventListener("click", submit);
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); submit(); }
+      });
+      renderChips(kind);
     });
 
     write();

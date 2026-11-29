@@ -33,15 +33,15 @@
   <!-- VIEW 1: LIVE -->
   <section class="view" id="view-live" role="tabpanel">
     <div class="sim-bar" id="sim-bar" hidden>
-      <span class="tiny mono">INJECT FAULT:</span>
+      <span class="tiny mono">SIMULATE:</span>
       <div class="sim-btns" id="sim-btns"></div>
     </div>
 
     <div class="live-grid">
       <div class="card">
         <div class="card-head">
-          <span class="card-title">Station log stream</span>
-          <span class="card-meta">raw · stays on this machine</span>
+          <span class="card-title">Log stream</span>
+          <span class="card-meta">raw · stays on this device</span>
         </div>
         <div class="log-pane" id="live-logs"></div>
       </div>
@@ -50,10 +50,10 @@
         <div class="card">
           <div class="card-head">
             <span class="card-title">Latest decision</span>
-            <span class="card-meta" id="dec-meta">waiting for first burst…</span>
+            <span class="card-meta" id="dec-meta">waiting for the first incident…</span>
           </div>
           <div class="card-body" id="dec-detail">
-            <p class="muted small">Nightwatch is tailing station traffic. Decisions appear here automatically when the tripwire fires.</p>
+            <p class="muted small">Watching the log. A decision appears here as soon as a burst of warnings or errors is detected.</p>
           </div>
         </div>
 
@@ -73,8 +73,8 @@
     <div class="two-col">
       <div class="card">
         <div class="card-head">
-          <span class="card-title">Pending ASK approvals</span>
-          <span class="card-meta">Verify v2 2FA or audited local fallback</span>
+          <span class="card-title">Waiting for approval</span>
+          <span class="card-meta">SMS code via Vonage Verify, or audited local approval</span>
         </div>
         <div class="card-body stack" id="approvals-list">
           <p class="muted small">No actions waiting for approval.</p>
@@ -83,25 +83,25 @@
 
       <div class="card">
         <div class="card-head">
-          <span class="card-title">Unacknowledged BLOCK / CRITICAL alerts</span>
-          <span class="card-meta">Ack cancels pending voice call</span>
+          <span class="card-title">Unacknowledged critical alerts</span>
+          <span class="card-meta">Acknowledge to cancel the voice call</span>
         </div>
         <div class="card-body stack" id="alerts-list">
-          <p class="muted small">No active voice escalation timers.</p>
+          <p class="muted small">No unacknowledged critical alerts.</p>
         </div>
       </div>
     </div>
 
     <div class="card mt-16">
       <div class="card-head">
-        <span class="card-title">Outbound SMS &amp; Voice outbox</span>
+        <span class="card-title">Outgoing SMS and calls</span>
         <div class="row">
           <span class="card-meta" id="outbox-stats">0 queued · 0 sent</span>
-          <button class="btn btn-sm btn-ghost" type="button" id="btn-flush">Flush now</button>
+          <button class="btn btn-sm btn-ghost" type="button" id="btn-flush">Send queued now</button>
         </div>
       </div>
       <div class="card-body" id="outbox-table">
-        <p class="muted small">No outbound pages queued.</p>
+        <p class="muted small">Nothing queued.</p>
       </div>
     </div>
   </section>
@@ -129,7 +129,7 @@
           <div class="verified" id="report-chain">Audit chain verified · 0 of 0 records</div>
         </div>
         <div class="stack">
-          <span class="card-title">Redacted PII kept on-device</span>
+          <span class="card-title">Personal data redacted (counts only)</span>
           <div id="report-pii" class="pii-grid"></div>
           <p class="small muted">Raw log text is never stored in ClickHouse or included in CSV exports.</p>
         </div>
@@ -141,7 +141,7 @@
   <section class="view" id="view-sql" role="tabpanel" hidden>
     <div class="card">
       <div class="card-head">
-        <span class="card-title">Embedded ClickHouse · Read-Only SQL</span>
+        <span class="card-title">SQL · read-only</span>
         <span class="card-meta" id="sql-meta">SELECT / SHOW / DESCRIBE only</span>
       </div>
       <div class="card-body stack">

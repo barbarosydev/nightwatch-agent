@@ -73,7 +73,7 @@ func run(args []string) int {
 }
 
 func printUsage() {
-	fmt.Print(`Nightwatch — offline AI on-call agent for edge fleets
+	fmt.Print(`Nightwatch — AI on-call agent that runs offline on your edge machines
 
 Usage:
   nightwatch <command> [options]
@@ -431,6 +431,15 @@ func printDecisionLine(d engine.LiveDecision) {
 	case models.LaneNever:
 		laneTag = "BLOCK"
 		suffix = "  escalated (ref " + vonage.IncidentRef(r.IncidentID) + ")"
+	case models.LaneAuto:
+		// escalate and ignore pass policy as AUTO, but "AUTO escalate(...)" reads
+		// like a fix was applied. Name what actually happened.
+		switch r.Tool {
+		case models.ToolEscalate:
+			laneTag = "ESCALATE"
+		case models.ToolIgnore:
+			laneTag = "IGNORE"
+		}
 	}
 	if r.ExecutionStatus == models.ExecDryRun {
 		suffix += "  [dry-run]"
@@ -439,7 +448,7 @@ func printDecisionLine(d engine.LiveDecision) {
 	if r.Lane == models.LaneAuto {
 		callStr = formatToolCall(r.Tool, r.EffectiveArgs)
 	}
-	fmt.Printf("%s %-5s  %-44s %5.0f ms%s\n",
+	fmt.Printf("%s %-8s  %-44s %5.0f ms%s\n",
 		time.Now().UTC().Format("15:04:05"), laneTag, callStr, r.LatencyMS, suffix)
 }
 

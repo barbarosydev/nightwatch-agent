@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Introduction · Nightwatch docs</title>
-<meta name="description" content="What Nightwatch is, how it decides, and what it is allowed to do.">
+<meta name="description" content="What Nightwatch is in plain words, how it decides, what it is allowed to do, and the terms used in these docs.">
 <meta name="theme-color" content="#0A0F1E">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -18,31 +18,31 @@
   <div class="docs-wrap nav">
     <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
     <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
-    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Install</a></div>
   </div>
 </header>
 
 <div class="docs-wrap">
 <nav class="docs-nav" aria-label="Docs">
   <div class="docs-nav-group"><h4>Getting started</h4><a href="./" aria-current="page">Introduction</a><a href="quickstart.html">Quickstart</a></div>
-  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS and voice</a></div>
-  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
-  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+  <div class="docs-nav-group"><h4>Set up</h4><a href="models.html">Models</a><a href="policy.html">Policy file</a><a href="escalation.html">SMS &amp; voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reports &amp; audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI reference</a><a href="../#why">Security &amp; privacy</a><a href="../blog/">Blog</a></div>
 </nav>
 
 <main class="doc" id="main">
   <div class="doc-head">
     <span class="crumbs">Getting started / Introduction</span>
     <h1>Introduction</h1>
-    <p class="lede muted">Nightwatch is an on-call agent that runs on the machine it watches. It turns a noisy log burst into one safe, auditable action, and asks a person when the action is risky.</p>
+    <p class="lede muted">Nightwatch is an AI on-call agent that runs on the edge machine it watches. When a burst of errors hits the log, it finds the root cause, takes one policy-approved action and records it. Risky actions wait for a human. It runs fully offline.</p>
   </div>
 
   <section id="what">
     <h2>What it does</h2>
     <ul>
-      <li><strong>Listens</strong> to station logs on the box: files, journald, or the built-in simulator.</li>
-      <li><strong>Decides</strong> on the root cause with a small fine-tuned model running locally through Ollama.</li>
-      <li><strong>Acts</strong> only inside the limits of your policy file, or holds the action for human approval.</li>
+      <li><strong>Watches</strong> the machine's logs: log files, the system journal (journald), or the built-in simulator.</li>
+      <li><strong>Diagnoses</strong> the root cause with a small distilled model running locally through Ollama.</li>
+      <li><strong>Acts</strong> only within the limits of your rules (the policy file), or waits for a person to approve.</li>
       <li><strong>Pages</strong> the on-call phone by SMS or voice when a person is needed, without sending any log text.</li>
       <li><strong>Records</strong> every decision in an embedded ClickHouse database for reports and audits.</li>
     </ul>
@@ -50,29 +50,29 @@
 
   <section id="decide">
     <h2>How it decides</h2>
-    <p>A regex tripwire watches for WARN, ERROR and similar markers. When it fires, Nightwatch takes a window of 5 to 15 lines around the burst and hands it to the model. The model must answer with exactly one tool call. Everything after that is deterministic code:</p>
+    <p>A simple pattern match watches for WARN, ERROR and similar markers. When it fires, Nightwatch takes a window of 5 to 15 lines around the burst and hands it to the model. The model must answer with exactly one tool call. Everything after that is deterministic code:</p>
     <ol>
-      <li><strong>Validate.</strong> The reply must be valid JSON, contain exactly one known tool, and match that tool's schema.</li>
-      <li><strong>Ground.</strong> Every ID in the arguments (service, mount, file) must appear in the log window. Made-up IDs are rejected.</li>
-      <li><strong>Sanitize.</strong> Arguments containing shell metacharacters are rejected.</li>
-      <li><strong>Apply policy.</strong> The policy file decides whether the action runs, waits for approval, or is blocked.</li>
+      <li><strong>Validate.</strong> The reply must be well-formed JSON, name exactly one known tool, and match that tool's expected format.</li>
+      <li><strong>Ground.</strong> Every name in the reply (service, folder, file) must appear in the log window. Made-up names are rejected.</li>
+      <li><strong>Sanitize.</strong> Anything that looks like a hidden shell command is rejected.</li>
+      <li><strong>Apply your rules.</strong> The policy file decides whether the action runs, waits for approval, or is blocked.</li>
       <li><strong>Redact and record.</strong> Emails, IP addresses, VINs, tokens and usernames are scrubbed from the summary before it is stored or sent.</li>
     </ol>
-    <p>If any check fails, the decision becomes <code class="ic">escalate</code>. Nightwatch never retries the model hoping for a better answer.</p>
+    <p>If any check fails, the decision becomes <code class="ic">escalate</code>: a person is alerted. Nightwatch never asks the model again hoping for a better answer.</p>
   </section>
 
   <section id="tools">
     <h2>The six tools</h2>
-    <p>The model can only pick from this list. You choose the lane for each one in the <a href="policy.html">policy file</a>.</p>
+    <p>The model can only pick from this list. For each one, you choose in the <a href="policy.html">policy file</a> whether it runs on its own, waits for approval, or is never allowed.</p>
     <div class="table-box">
       <table>
         <thead><tr><th>Tool</th><th>What it does</th><th>Default lane</th></tr></thead>
         <tbody>
-          <tr><td><code class="ic">restart_service</code></td><td>Restarts a named user-space service.</td><td><span class="pill pill-auto">AUTO</span> for allowed services</td></tr>
-          <tr><td><code class="ic">free_disk</code></td><td>Clears a spool, temp or cache mount.</td><td><span class="pill pill-auto">AUTO</span> for allowed mounts</td></tr>
+          <tr><td><code class="ic">restart_service</code></td><td>Restarts a named app service (not core system services).</td><td><span class="pill pill-auto">AUTO</span> for allowed services</td></tr>
+          <tr><td><code class="ic">free_disk</code></td><td>Clears a temporary, queue or cache folder.</td><td><span class="pill pill-auto">AUTO</span> for allowed mounts</td></tr>
           <tr><td><code class="ic">retry_upload</code></td><td>Retries a stalled or failed upload bundle.</td><td><span class="pill pill-auto">AUTO</span></td></tr>
-          <tr><td><code class="ic">quarantine_upload</code></td><td>Moves a suspicious upload into quarantine.</td><td><span class="pill pill-ask">ASK</span></td></tr>
-          <tr><td><code class="ic">escalate</code></td><td>Pages a human with severity and component.</td><td>Always allowed</td></tr>
+          <tr><td><code class="ic">quarantine_upload</code></td><td>Locks a suspicious upload away so it can do no harm.</td><td><span class="pill pill-ask">ASK</span></td></tr>
+          <tr><td><code class="ic">escalate</code></td><td>Alerts a person, with how serious it is and which part is affected.</td><td>Always allowed</td></tr>
           <tr><td><code class="ic">ignore</code></td><td>Marks the burst as harmless noise.</td><td>Always allowed</td></tr>
         </tbody>
       </table>
@@ -81,7 +81,29 @@
 
   <section id="leaves">
     <h2>What leaves the machine</h2>
-    <p>By default, nothing. If you configure Vonage, Nightwatch sends two kinds of traffic: one-time approval codes, and pages of 160 characters at most that contain only a status word, the station name, a short reference and redaction counts. See <a href="escalation.html">SMS and voice</a>.</p>
+    <p>By default, nothing. If you set up Vonage, Nightwatch sends two kinds of messages: one-time approval codes, and alerts of 160 characters at most that contain only a status word, the machine name, a short reference and how many private details were scrubbed. See <a href="escalation.html">SMS &amp; voice</a>.</p>
+  </section>
+
+  <section id="terms">
+    <h2>Words we use</h2>
+    <p>Terms used across the site and docs.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Edge machine</td><td>A location with its own computers but usually no IT staff on hand: a depot, factory, store or vehicle test bay.</td></tr>
+          <tr><td>Log</td><td>The text a program writes about what it is doing, including warnings and errors.</td></tr>
+          <tr><td>Incident</td><td>Something that went wrong and needs attention, such as a full disk or a crashed service.</td></tr>
+          <tr><td>Root cause</td><td>The first thing that actually broke. One full disk can cause twenty errors; the full disk is the root cause.</td></tr>
+          <tr><td>On-call</td><td>The person whose phone rings when something breaks outside working hours.</td></tr>
+          <tr><td>Policy file / lane</td><td><code class="ic">policy.yaml</code> puts every action in a lane: AUTO runs it, ASK waits for approval, NEVER blocks it and pages a human.</td></tr>
+          <tr><td>Escalate</td><td>Hand the problem to a person by SMS or voice call instead of acting.</td></tr>
+          <tr><td>Redaction</td><td>Removing private details (emails, addresses, IDs, tokens) from text before it is stored or sent.</td></tr>
+          <tr><td>Audit chain</td><td>Every decision record carries the SHA-256 hash of the previous one, so any later edit or deletion is detectable.</td></tr>
+          <tr><td>Model</td><td>The small distilled model that reads the log window and proposes one action. It runs on the device, not in the cloud.</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <div class="pager"><a class="next" href="quickstart.html"><small>Next</small><span>Quickstart</span></a></div>
@@ -89,7 +111,7 @@
 
 <aside class="toc" aria-label="On this page">
   <h4>On this page</h4>
-  <a href="#what">What it does</a><a href="#decide">How it decides</a><a href="#tools">The six tools</a><a href="#leaves">What leaves the machine</a>
+  <a href="#what">What it does</a><a href="#decide">How it decides</a><a href="#tools">The six tools</a><a href="#leaves">What leaves the machine</a><a href="#terms">Words we use</a>
 </aside>
 </div>
 </body>

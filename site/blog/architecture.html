@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Inside Nightwatch Architecture · Nightwatch Blog</title>
-<meta name="description" content="How Nightwatch delivers offline edge log triage in a single CGO-free Go binary with embedded ClickHouse, deterministic guardrails, and zero raw log egress.">
+<title>Inside Nightwatch: one Go binary, three guardrails, no retries · Nightwatch Blog</title>
+<meta name="description" content="How Nightwatch runs an AI, three safety locks, privacy scrubbing and a tamper-evident database in one small program that works with the internet off.">
 <meta name="theme-color" content="#0A0F1E">
+<meta property="og:title" content="Inside Nightwatch: one Go binary, three guardrails, no retries">
+<meta property="og:description" content="How Nightwatch runs an AI, three safety locks, privacy scrubbing and a tamper-evident database in one small program that works with the internet off.">
+<meta property="og:type" content="article">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script src="../assets/js/site.js" defer></script>
@@ -21,14 +24,18 @@
       <span class="brand-name">Nightwatch</span>
       <span class="brand-tag">Blog</span>
     </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
     <div class="nav-links">
       <a href="../#how">How it works</a>
+      <a href="../#demo">Demo</a>
       <a href="../docs/">Docs</a>
       <a href="./" aria-current="page">Blog</a>
     </div>
     <div class="nav-cta">
       <a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="../#download">Download</a>
+      <a class="btn btn-primary btn-sm" href="../#download">Install</a>
     </div>
   </nav>
 </header>
@@ -36,56 +43,86 @@
 <main class="article-wrap" id="main">
   <div class="article-head">
     <span class="crumbs"><a href="./">Blog</a> / Architecture</span>
-    <h1>Inside Nightwatch: single-binary Go, zero-trust guardrails &amp; offline chDB</h1>
-    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>5 min read</span><span>·</span><span>Go + chdb-go/v2 + Ollama</span></div>
-    <p class="lede">Edge sites are hostile to complex cloud stacks: spotty LTE, strict privacy around VINs and operator identities, and zero tolerance for an autonomous agent improvising shell commands at 3 AM. Here is how Nightwatch is structured to stay small, fast, and fail-closed.</p>
+    <h1>Inside Nightwatch: one Go binary, three guardrails, no retries</h1>
+    <div class="blog-meta"><span>2026-11-29</span><span>·</span><span>5 min read</span></div>
+    <p class="lede">Remote sites are tough on software: patchy internet, strict privacy rules, and zero tolerance for an AI improvising system commands at 3 AM. Here is how Nightwatch is structured to stay small and fast, and to hand anything uncertain to a person.</p>
   </div>
 
   <section class="article-section">
-    <h2>The single-turn decision pipeline</h2>
-    <p>Unlike multi-turn agent loops that keep retrying a model until it says something plausible, Nightwatch runs <strong>one deterministic pass per burst</strong>. If anything looks wrong at any stage, the pipeline stops and escalates to a human.</p>
+    <h2>One model call per incident, and no retries</h2>
+    <p>Many AI agents work in a loop: ask the model, and if the answer looks wrong, ask again until something sounds plausible. That works for a chatbot. On an unattended machine at 3 AM, it means the agent can keep trying until it finds an answer that looks plausible.</p>
+    <p>Nightwatch asks the AI <strong>once per problem</strong>. Then plain, predictable code checks the answer. If anything fails, it does not retry. It hands the problem to a person.</p>
     <div class="arch-flow">
-      <div class="arch-node"><span class="step-n">01 · Watch</span><strong>Tripwire &amp; Coalescer</strong><span>Tails files, stdin, or simulator; captures 5–15 context lines around WARN/ERROR/CEF bursts.</span></div>
-      <div class="arch-node"><span class="step-n">02 · Infer</span><strong>Local Ollama</strong><span>Loopback-locked <code class="ic">127.0.0.1:11434</code>, <code class="ic">temp=0.0</code>, <code class="ic">think=false</code>, zero proxies or redirects.</span></div>
-      <div class="arch-node"><span class="step-n">03 · Validate</span><strong>Zero-Trust Guardrails</strong><span>Enforces 1 call, closed 6-tool schema, bounded lexical grounding, and zero shell metacharacters.</span></div>
-      <div class="arch-node"><span class="step-n">04 · Gate</span><strong>Hot-Reload Policy</strong><span>Reads <code class="ic">~/.nightwatch/policy.yaml</code> on every incident: AUTO, ASK (2FA), or NEVER (protected).</span></div>
-      <div class="arch-node"><span class="step-n">05 · Scrub</span><strong>Linear-Time RE2</strong><span>Scrubs tokens, emails, VINs, IPv4/IPv6, usernames, and phones; hashes raw window with SHA-256.</span></div>
-      <div class="arch-node"><span class="step-n">06 · Audit</span><strong>Embedded ClickHouse</strong><span>Appends hash-chained row to <code class="ic">triage</code>, rolls up hourly MV (90d TTL), and optionally pages via Vonage.</span></div>
+      <div class="arch-node"><span class="step-n">01 · Watch</span><strong>Spot the trouble</strong><span>Follows the log and grabs the 5 to 15 lines around a burst of warnings or errors.</span></div>
+      <div class="arch-node"><span class="step-n">02 · Think</span><strong>Ask the local AI</strong><span>One question to the model on this machine. Randomness off, no internet allowed.</span></div>
+      <div class="arch-node"><span class="step-n">03 · Check</span><strong>Run the safety checks</strong><span>One known action, real names only, no hidden commands.</span></div>
+      <div class="arch-node"><span class="step-n">04 · Decide</span><strong>Apply your rules</strong><span>Re-read for every problem: fix it, ask first, or hands off.</span></div>
+      <div class="arch-node"><span class="step-n">05 · Scrub</span><strong>Remove private details</strong><span>Emails, addresses, vehicle IDs, tokens, usernames and phone numbers.</span></div>
+      <div class="arch-node"><span class="step-n">06 · Record</span><strong>Seal it in the record</strong><span>Saved in a tamper-evident log, plus a text or call if needed.</span></div>
     </div>
   </section>
 
   <section class="article-section">
-    <h2>Why a pure-Go binary with <code class="ic">chdb-go/v2</code></h2>
-    <p>Our initial hackathon prototype ran on Python 3.12 with FastAPI and <code class="ic">uv</code>. That was great for rapid ML experiments, but shipping a product that installs via <code class="ic">curl -fsSL ... | sh</code> on macOS and Linux edge boxes shouldn't force Python virtualenvs onto every host.</p>
-    <p>Refactoring the agent into Go gave us four concrete wins:</p>
+    <h2>Why it is one small program</h2>
+    <p>The first prototype was written in Python, which is great for experiments. But asking every remote machine to set up a Python environment is a support headache. So we rewrote it in Go. That gave us:</p>
     <ul>
-      <li><strong>Zero CGO build friction:</strong> <code class="ic">github.com/chdb-io/chdb-go/v2</code> loads <code class="ic">libchdb.so</code> via <code class="ic">purego</code> (<code class="ic">dlopen</code>), so <code class="ic">CGO_ENABLED=0</code> cross-compiles <code class="ic">darwin/arm64</code>, <code class="ic">linux/amd64</code>, and <code class="ic">linux/arm64</code> cleanly from a single workflow.</li>
-      <li><strong>Embedded local console via <code class="ic">//go:embed</code>:</strong> The four-view console (<code class="ic">Live</code>, <code class="ic">Approvals</code>, <code class="ic">Reports</code>, <code class="ic">SQL</code>) lives inside the binary itself. No external web server, no CDN, strict CSP headers, text-node DOM only, and native <code class="ic">&lt;progress&gt;</code> bars so even inline style attributes stay banned.</li>
-      <li><strong>Linear-time PII redaction (RE2):</strong> Go's stdlib <code class="ic">regexp</code> guarantees linear-time matching with zero backtracking, eliminating regex DoS risk on adversarial or truncated log bursts.</li>
-      <li><strong>Instant startup:</strong> Commands like <code class="ic">nightwatch doctor</code>, <code class="ic">nightwatch policy check</code>, and <code class="ic">nightwatch audit verify</code> execute in milliseconds.</li>
+      <li><strong>One file to install.</strong> A single command sets it up on macOS and Linux, on both Intel and ARM machines.</li>
+      <li><strong>A database inside.</strong> The full ClickHouse analytics engine is loaded straight into the program. No database server to run or maintain.</li>
+      <li><strong>A dashboard inside.</strong> The browser dashboard is built into the program and loads nothing from the internet.</li>
+      <li><strong>Instant commands.</strong> Health checks, rule checks and record checks finish in milliseconds.</li>
     </ul>
   </section>
 
   <section class="article-section">
-    <h2>Zero-trust guardrails: why the model never gets root</h2>
-    <p>Every model output passes through three deterministic barriers in <code class="ic">internal/guardrails</code> and <code class="ic">internal/policy</code> before anything happens:</p>
-    <ol>
-      <li><strong>Strict schema &amp; metacharacter rejection:</strong> Only the six tools (<code class="ic">restart_service</code>, <code class="ic">free_disk</code>, <code class="ic">retry_upload</code>, <code class="ic">quarantine_upload</code>, <code class="ic">escalate</code>, <code class="ic">ignore</code>) are accepted. Extra JSON keys, unknown enum values, path traversals (<code class="ic">..</code>), or any shell metacharacter (<code class="ic">; | &amp; $ ` &gt; &lt; ' " \</code>) immediately fail closed to <code class="ic">escalate</code>.</li>
-      <li><strong>Bounded lexical grounding:</strong> Every dynamic target (<code class="ic">service</code>, <code class="ic">mount</code>, <code class="ic">file_id</code>) must appear as a bounded token verbatim in the input log window. Hallucinated identifiers are rejected deterministically.</li>
-      <li><strong>Fail-closed policy precedence:</strong> <code class="ic">never.services</code> (<code class="ic">sshd</code>, <code class="ic">systemd</code>, <code class="ic">kernel</code>, <code class="ic">firewalld</code>, <code class="ic">auditd</code>) and <code class="ic">never.mounts</code> (<code class="ic">/</code>, <code class="ic">/boot</code>, <code class="ic">/etc</code>, <code class="ic">/usr</code>) always win even if misconfigured under <code class="ic">auto</code>. Any unlisted service or mount fails closed to <code class="ic">NEVER</code>. All built-in remediation handlers are simulated so Nightwatch never executes destructive host commands.</li>
-    </ol>
+    <h2>Three guardrails between the model and the machine</h2>
+    <p>Every suggestion has to pass three checks, written as plain code, before anything happens:</p>
+    <h3>1. Only six known actions</h3>
+    <p>Restart an app, clear a folder, retry an upload, lock away a suspicious file, alert a person, or ignore harmless noise. Anything else is rejected, and so is any answer containing characters that could sneak in a system command.</p>
+    <h3>2. No made-up names</h3>
+    <p>If the AI says "clear <code class="ic">/var/spool/offload</code>", that exact folder must appear in the log it was shown. Invented names are rejected automatically.</p>
+    <h3>3. The policy always wins</h3>
+    <p>Protected things like remote login, the operating system and system drives are off-limits, even if they are listed by mistake as safe to fix. Anything your rules don't mention is treated as off-limits too.</p>
+    <div class="callout info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01"/><path d="M11 12h1v4h1"/></svg><p>In this release every fix is simulated. Nightwatch decides, checks, records and alerts as it would for real, but never runs destructive commands on the machine.</p></div>
   </section>
 
   <section class="article-section">
-    <h2>Lock-safe ClickHouse queries while the daemon runs</h2>
-    <p>Embedded ClickHouse (<code class="ic">chDB</code>) takes an exclusive lock on <code class="ic">~/.nightwatch/audit</code> while a writer session is open. Rather than forcing operators to stop <code class="ic">nightwatch run</code> to inspect data, CLI commands (<code class="ic">nightwatch query</code>, <code class="ic">audit verify</code>, <code class="ic">policy test</code>, <code class="ic">report export</code>, <code class="ic">page outbox|flush|ack</code>) check the loopback daemon at <code class="ic">127.0.0.1:8000</code> first and proxy seamlessly over local HTTP when running, falling back to direct local ClickHouse access when the daemon is stopped.</p>
-    <p>Every user SQL statement is vetted through ClickHouse's own C++ parser (<code class="ic">Session.ClassifyQuery</code>) to enforce single-statement <code class="ic">QueryReadOnly</code> execution with zero credential literals, alongside an explicit blocklist for external/filesystem table functions (<code class="ic">url()</code>, <code class="ic">file()</code>, <code class="ic">s3()</code>, <code class="ic">remote()</code>).</p>
+    <h2>Redaction in linear time</h2>
+    <p>Before anything is saved or sent, Nightwatch strips out private details. The scrubber uses a pattern-matching engine (Go's RE2) that always runs in a predictable amount of time, so a strange or deliberately nasty log can't make it hang. The raw log itself is never stored. Only a fingerprint of it is kept, so you can still prove what the AI saw.</p>
   </section>
 
-  <div class="pager">
-    <a href="benchmarks.html"><small>Previous post</small><span>Base vs. distilled benchmarks</span></a>
-    <a class="next" href="integrations.html"><small>Next post</small><span>Partner integrations deep dive</span></a>
-  </div>
+  <section class="article-section">
+    <h2>Reading the records while it runs</h2>
+    <p>The built-in database only allows one program to write at a time. So when you run a query from the command line while Nightwatch is running, the command quietly asks the running program over a local-only connection instead of fighting it for access. Every query is read-only, checked by ClickHouse's own parser, and blocked from reaching files or the internet.</p>
+  </section>
+
+  <details class="tech">
+    <summary>For engineers: the details</summary>
+    <ul class="tech-list">
+      <li><strong>Inference:</strong> Ollama on loopback only (<code class="ic">127.0.0.1:11434</code>), <code class="ic">temperature=0.0</code>, <code class="ic">think=false</code>, proxies and redirects disabled. Non-loopback hosts are rejected at startup.</li>
+      <li><strong>Embedded ClickHouse:</strong> <code class="ic">chdb-go/v2</code> loads <code class="ic">libchdb.so</code> via purego (<code class="ic">dlopen</code>), so <code class="ic">CGO_ENABLED=0</code> cross-compiles darwin/arm64, linux/amd64 and linux/arm64 from one workflow.</li>
+      <li><strong>Guardrails:</strong> closed 6-tool schema, single call, extra keys and unknown enums rejected, path traversal and shell metacharacters (<code class="ic">; | &amp; $ ` &gt; &lt; ' " \</code>) fail closed to <code class="ic">escalate</code>. Bounded lexical grounding for <code class="ic">service</code>, <code class="ic">mount</code> and <code class="ic">file_id</code>.</li>
+      <li><strong>Policy:</strong> <code class="ic">never.services</code> (sshd, systemd, kernel, firewalld, auditd) and <code class="ic">never.mounts</code> (/, /boot, /etc, /usr) take precedence over <code class="ic">auto</code>; unknown targets fail closed to NEVER.</li>
+      <li><strong>Console:</strong> served via <code class="ic">//go:embed</code>, strict CSP, text-node DOM only, native <code class="ic">&lt;progress&gt;</code> meters so inline styles stay banned.</li>
+      <li><strong>Lock-safe CLI:</strong> <code class="ic">query</code>, <code class="ic">audit verify</code>, <code class="ic">policy test</code>, <code class="ic">report export</code> and <code class="ic">page</code> commands proxy to the daemon on <code class="ic">127.0.0.1:8000</code> when it holds the chDB lock. SQL is classified with <code class="ic">Session.ClassifyQuery</code> (single statement, read-only), and <code class="ic">url()</code>, <code class="ic">file()</code>, <code class="ic">s3()</code> and <code class="ic">remote()</code> are blocked.</li>
+    </ul>
+  </details>
+
+  <div class="pager"><a href="benchmarks.html"><small>Previous</small><span>How a 610 MB model beat an AI 20× its size</span></a><a class="next" href="integrations.html"><small>Next</small><span>The stack behind Nightwatch</span></a></div>
 </main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="26" height="26"><span class="brand-name">Nightwatch</span></a>
+      <span class="small muted">Open-source AI on-call agent for edge machines. Runs fully offline.</span>
+    </div>
+    <div class="footer-cols">
+      <div class="footer-col"><h4>Product</h4><a href="../#how">How it works</a><a href="../#demo">Demo</a><a href="../#why">Why Nightwatch</a><a href="../#download">Download</a></div>
+      <div class="footer-col"><h4>Docs</h4><a href="../docs/quickstart.html">Quickstart</a><a href="../docs/models.html">AI models</a><a href="../docs/policy.html">Your rules</a><a href="../docs/cli.html">Commands</a></div>
+      <div class="footer-col"><h4>Project</h4><a href="./">Blog</a><a href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a href="https://github.com/barbarosydev/nightwatch-agent/discussions">Contact</a></div>
+    </div>
+  </div>
+  <div class="wrap footer-legal">© 2026 Nightwatch · MIT licence · Models trained with distil labs.</div>
+</footer>
 </body>
 </html>

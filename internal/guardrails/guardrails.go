@@ -102,16 +102,16 @@ func ValidateRawOutput(rawCalls []RawCall, rawContent string, logWindow string) 
 	}
 
 	checks := []string{
-		"Valid JSON, exactly one tool call",
-		"No shell metacharacters in arguments",
+		"Valid JSON, exactly one known tool",
+		"No shell characters in the arguments",
 	}
 	switch toolName {
 	case models.ToolRestartService:
-		checks = append(checks, fmt.Sprintf("Service %s appears in log window", validatedArgs["service"]))
+		checks = append(checks, fmt.Sprintf("Service %s appears in the log window", validatedArgs["service"]))
 	case models.ToolFreeDisk:
-		checks = append(checks, fmt.Sprintf("Mount %s appears in log window", validatedArgs["mount"]))
+		checks = append(checks, fmt.Sprintf("Mount %s appears in the log window", validatedArgs["mount"]))
 	case models.ToolRetryUpload, models.ToolQuarantineUpload:
-		checks = append(checks, fmt.Sprintf("File ID %s appears in log window", validatedArgs["file_id"]))
+		checks = append(checks, fmt.Sprintf("File %s appears in the log window", validatedArgs["file_id"]))
 	}
 
 	return models.ValidationOutcome{

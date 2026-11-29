@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>SMS and voice · Nightwatch docs</title>
-<meta name="description" content="Set up two-factor approvals, zero-PII SMS pages and voice escalation for Nightwatch.">
+<title>SMS &amp; voice · Nightwatch docs</title>
+<meta name="description" content="Set up approval codes, private-by-design text alerts and phone calls for Nightwatch.">
 <meta name="theme-color" content="#0A0F1E">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -18,23 +18,23 @@
   <div class="docs-wrap nav">
     <a class="brand" href="../"><img src="../assets/img/logo.svg" alt="" width="28" height="28"><span class="brand-name">Nightwatch</span><span class="brand-tag">Docs</span></a>
     <label class="docs-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr-only">Search docs</span><input id="docs-search" type="search" placeholder="Search docs" autocomplete="off"><kbd>/</kbd></label>
-    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Download</a></div>
+    <div class="nav-cta"><a class="gh" href="../blog/">Blog</a><a class="gh" href="https://github.com/barbarosydev/nightwatch-agent">GitHub</a><a class="btn btn-primary btn-sm" href="../#download">Install</a></div>
   </div>
 </header>
 
 <div class="docs-wrap">
 <nav class="docs-nav" aria-label="Docs">
   <div class="docs-nav-group"><h4>Getting started</h4><a href="./">Introduction</a><a href="quickstart.html">Quickstart</a></div>
-  <div class="docs-nav-group"><h4>Configure</h4><a href="models.html">Models &amp; setup</a><a href="policy.html">Policy file</a><a href="escalation.html" aria-current="page">SMS and voice</a></div>
-  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reporting and audit</a></div>
-  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI</a><a href="../#security">Security model</a><a href="../blog/">Engineering blog</a></div>
+  <div class="docs-nav-group"><h4>Set up</h4><a href="models.html">Models</a><a href="policy.html">Policy file</a><a href="escalation.html" aria-current="page">SMS &amp; voice</a></div>
+  <div class="docs-nav-group"><h4>Operate</h4><a href="reporting.html">Reports &amp; audit</a></div>
+  <div class="docs-nav-group"><h4>Reference</h4><a href="cli.html">CLI reference</a><a href="../#why">Security &amp; privacy</a><a href="../blog/">Blog</a></div>
 </nav>
 
 <main class="doc" id="main">
   <div class="doc-head">
-    <span class="crumbs">Configure / SMS and voice</span>
-    <h1>SMS and voice</h1>
-    <p class="lede muted">Nightwatch uses Vonage to reach the on-call phone: one-time codes for approvals, short pages for escalations, and a voice call when a page goes unanswered. It is off until you add credentials.</p>
+    <span class="crumbs">Set up / SMS &amp; voice</span>
+    <h1>SMS &amp; voice</h1>
+    <p class="lede muted">Nightwatch reaches the on-call phone through Vonage: a one-time code to approve ASK actions, a short SMS when something needs a person, and a voice call if that SMS goes unacknowledged. It is off until you add credentials.</p>
   </div>
 
   <section id="setup">
@@ -58,7 +58,7 @@ export NIGHTWATCH_ONCALL_NUMBER=+4915100000000</pre></div>
   </section>
 
   <section id="pages">
-    <h2><span class="n">3</span>What a page says</h2>
+    <h2><span class="n">3</span>What an SMS says</h2>
     <p>Pages are built from fixed templates. They contain a status word, the station name, an 8-character reference and redaction counts. Never log text, model output or anything taken from the log.</p>
     <div class="table-box">
       <table>
@@ -80,7 +80,7 @@ export NIGHTWATCH_ONCALL_NUMBER=+4915100000000</pre></div>
   </section>
 
   <section id="offline">
-    <h2>Offline and rate limits</h2>
+    <h2>Offline queue and rate limits</h2>
     <ul>
       <li>When the uplink is down, pages queue on the box and go out as soon as it returns.</li>
       <li>At most 6 pages an hour are sent, so a bad night doesn't flood the phone.</li>
@@ -88,12 +88,12 @@ export NIGHTWATCH_ONCALL_NUMBER=+4915100000000</pre></div>
     </ul>
   </section>
 
-  <div class="pager"><a href="policy.html"><small>Previous</small><span>Policy file</span></a><a class="next" href="reporting.html"><small>Next</small><span>Reporting and audit</span></a></div>
+  <div class="pager"><a href="policy.html"><small>Previous</small><span>Policy file</span></a><a class="next" href="reporting.html"><small>Next</small><span>Reports &amp; audit</span></a></div>
 </main>
 
 <aside class="toc" aria-label="On this page">
   <h4>On this page</h4>
-  <a href="#setup">Add credentials</a><a href="#approval">How an approval works</a><a href="#pages">What a page says</a><a href="#voice">Voice escalation</a><a href="#offline">Offline and rate limits</a>
+  <a href="#setup">Add credentials</a><a href="#approval">How an approval works</a><a href="#pages">What an SMS says</a><a href="#voice">Voice escalation</a><a href="#offline">Offline queue and rate limits</a>
 </aside>
 </div>
 </body>
