@@ -56,9 +56,26 @@
 
   <section id="choose">
     <h2>Choose a size when installing</h2>
-    <p>Pass <code class="ic">--model</code> to the installer to pin a specific tier instead of automatic RAM detection:</p>
+    <p>All four quantized GGUF weights and Modelfiles are hosted publicly on <a href="https://huggingface.co/barbarosydev/nightwatch-r3-gguf">Hugging Face (<code class="ic">barbarosydev/nightwatch-r3-gguf</code>)</a> with pinned SHA-256 verification and resumable downloads. Pass <code class="ic">--model</code> to the installer to pin a specific tier (or <code class="ic">all</code>) instead of automatic RAM detection:</p>
     <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-tier">Copy</button></div><pre class="code" id="c-tier">curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh -s -- --model balanced</pre></div>
+    <p>Already have <code class="ic">nightwatch</code> installed (or downloaded a release tarball) and want to pull, add, or switch model tiers without reinstalling the binary? Pass <code class="ic">--model-only</code>:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-model-only">Copy</button></div><pre class="code" id="c-model-only"># Auto-select by RAM, or choose default | balanced | small | tiny | all
+curl -fsSL https://raw.githubusercontent.com/barbarosydev/nightwatch-agent/main/install.sh | sh -s -- --model-only --model small
+
+# Inspect which tiers are installed locally
+nightwatch models</pre></div>
     <p>If your local Ollama already has a Round 3 specialist registered (for example <code class="ic">nightwatch-gemma4-e2b-r3-q5</code> or <code class="ic">nightwatch-qwen35-2b-r3-q5</code>), both the installer and the <code class="ic">nightwatch</code> binary detect and use it automatically without downloading anything.</p>
+  </section>
+
+  <section id="manual">
+    <h2>Manual download from Hugging Face</h2>
+    <p>If you prefer to download weights manually (or stage them onto an offline jump box), grab the <code class="ic">.gguf</code> and its matching <code class="ic">.Modelfile</code> from <a href="https://huggingface.co/barbarosydev/nightwatch-r3-gguf">Hugging Face</a> and register it with Ollama:</p>
+    <div class="card code-card"><div class="card-head"><span class="card-meta">shell</span><button class="copy" type="button" data-copy="c-manual">Copy</button></div><pre class="code" id="c-manual">curl -fL -o nightwatch-gemma4-e2b-r3-q5-q5_k_m.gguf \
+  https://huggingface.co/barbarosydev/nightwatch-r3-gguf/resolve/main/nightwatch-gemma4-e2b-r3-q5-q5_k_m.gguf
+curl -fL -o nightwatch-gemma4-e2b.Modelfile \
+  https://huggingface.co/barbarosydev/nightwatch-r3-gguf/resolve/main/modelfiles/nightwatch-gemma4-e2b.Modelfile
+ollama create nightwatch-gemma4-e2b -f nightwatch-gemma4-e2b.Modelfile</pre></div>
+    <p>Always use the bundled <code class="ic">.Modelfile</code> rather than bare <code class="ic">ollama run hf.co/...</code> so Ollama applies Nightwatch's exact renderer, parser, system prompt, and <code class="ic">temperature 0.0</code>. Checksums for all four files live in <a href="https://huggingface.co/barbarosydev/nightwatch-r3-gguf/blob/main/SHA256SUMS.txt"><code class="ic">SHA256SUMS.txt</code></a>.</p>
   </section>
 
   <section id="local">
@@ -91,7 +108,7 @@ nightwatch triage --model nightwatch-gemma4-e2b --json sample.log</pre></div>
 
 <aside class="toc" aria-label="On this page">
   <h4>On this page</h4>
-  <a href="#tiers">The four sizes</a><a href="#choose">Choose a size when installing</a><a href="#local">Install without internet</a><a href="#switch">Switch sizes later</a><a href="#loopback">Loopback-only inference</a>
+  <a href="#tiers">The four sizes</a><a href="#choose">Choose a size when installing</a><a href="#manual">Manual download from Hugging Face</a><a href="#local">Install without internet</a><a href="#switch">Switch sizes later</a><a href="#loopback">Loopback-only inference</a>
 </aside>
 </div>
 </body>
