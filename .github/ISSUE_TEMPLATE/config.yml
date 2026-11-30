@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/barbarosydev/nightwatch-agent/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues.
+  - name: Docs and quickstart
+    url: https://barbarosydev.github.io/nightwatch-agent/docs/quickstart.html
+    about: Install, policy, escalation, and CLI reference.
+  - name: Ask a question
+    url: https://github.com/barbarosydev/nightwatch-agent/discussions
+    about: Usage questions and ideas are welcome in Discussions.

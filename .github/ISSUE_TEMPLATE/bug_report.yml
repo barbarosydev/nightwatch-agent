@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Nightwatch does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security issues go to [SECURITY.md](https://github.com/barbarosydev/nightwatch-agent/blob/main/SECURITY.md), not here.**
+        Please never paste raw production logs, tokens, or phone numbers. Redact them first.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did Nightwatch do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran, plus a minimal (redacted) log window or `policy.yaml` if relevant.
+      placeholder: |
+        1. nightwatch run --simulator
+        2. Click "Disk full"
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Nightwatch version
+      description: Output of `nightwatch --version`
+      placeholder: nightwatch 1.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS (Apple Silicon)
+        - Linux x86_64
+        - Linux arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: model
+    attributes:
+      label: Specialist model tier
+      options:
+        - default (nightwatch-gemma4-e2b)
+        - balanced (nightwatch-qwen35-2b)
+        - small (nightwatch-qwen35-0.8b)
+        - tiny (nightwatch-qwen3-0.6b)
+        - Other / not sure
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`nightwatch doctor` output"
+      render: text
