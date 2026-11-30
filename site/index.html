@@ -11,6 +11,13 @@
 <meta property="og:title" content="Nightwatch: edge incidents, fixed on the edge">
 <meta property="og:description" content="An open-source AI on-call agent that runs on the machine it watches. Root cause in about 200 ms, policy-gated fixes, SMS approval for anything risky. Fully offline.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://barbarosydev.github.io/nightwatch-agent/">
+<meta property="og:site_name" content="Nightwatch">
+<meta property="og:image" content="https://barbarosydev.github.io/nightwatch-agent/assets/img/og-image.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Nightwatch: edge incidents, fixed on the edge. Local console showing a grounded JSON tool call and guardrail checks.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/css/site.css">
 <script src="assets/js/site.js" defer></script>
@@ -292,7 +299,7 @@
         </tbody>
       </table>
     </div>
-    <p class="tiny note">Action handlers are simulated in v1.0: decisions, checks, audit records and pages are real, but commands are not executed. See the FAQ.</p>
+    <p class="tiny note">Action handlers are simulated in v1.x: decisions, checks, audit records and pages are real, but commands are not executed. See the FAQ.</p>
   </div>
 </section>
 
@@ -428,7 +435,7 @@ open http://127.0.0.1:8000</pre>
       </details>
       <details>
         <summary>Does it really change things on the machine?</summary>
-        <p>Not yet. In v1.0 every action handler is simulated: Nightwatch decides, checks, records and pages exactly as it would in production, but does not run the command. That makes it safe to evaluate on live machines. Add <code class="ic">--dry-run</code> to switch off paging as well.</p>
+        <p>Not yet. In v1.x every action handler is simulated: Nightwatch decides, checks, records and pages exactly as it would in production, but does not run the command. That makes it safe to evaluate on live machines. Add <code class="ic">--dry-run</code> to switch off paging as well.</p>
       </details>
       <details>
         <summary>What if the model is wrong?</summary>

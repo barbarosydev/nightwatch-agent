@@ -30,7 +30,7 @@ import (
 	"github.com/barbarosydev/nightwatch-agent/internal/watcher"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 func main() {
 	code := run(os.Args[1:])
