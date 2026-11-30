@@ -10,7 +10,7 @@ All notable changes to Nightwatch are documented here. The format follows [Keep 
 - **Hugging Face distribution** of all four text-only GGUF specialists, Ollama Modelfiles, license notices, and `SHA256SUMS.txt` at [`barbarosydev/nightwatch-r3-gguf`](https://huggingface.co/barbarosydev/nightwatch-r3-gguf).
 - **Installer model modes:** `--model-only`, `--model <default|balanced|small|tiny|all>`, and `--force`, plus resumable atomic downloads (`curl -C -` into `.part`, verify, then `mv`).
 - **Installer PATH linking:** symlinks `nightwatch` into the first writable directory on `$PATH`, falling back to an idempotent shell-profile export (`NIGHTWATCH_NO_PATH_LINK=1` opts out).
-- Release tarballs now bundle `install.sh`, so offline users can run `./install.sh --model-only`.
+- Release tarballs now bundle `install.sh`, so tarball users can fetch and register models with `./install.sh --model-only`. That step downloads the GGUF weights and Modelfiles; fully air-gapped hosts should use the offline macOS bundles built by `task package:macos`.
 - **Product website, docs, and engineering blog** under `site/`, deployed to GitHub Pages: a models guide, CLI reference, policy, escalation, and reporting docs, plus deep dives on benchmarks, architecture, and integrations.
 - A sixth console SQL preset (`chain`) that verifies the SHA-256 audit chain with `lagInFrame`.
 - Open Graph social preview image, community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and PR templates), and this changelog.
